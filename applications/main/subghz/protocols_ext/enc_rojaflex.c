@@ -1,5 +1,4 @@
-
-
+/* enc_rojaflex.fal : SD encoder for rojaflex (ported from FoxFW upstream 2026-12-12). */
 #define subghz_protocol_encoder_common_free enc_rojaflex__common_free
 #define subghz_protocol_encoder_common_stop enc_rojaflex__common_stop
 #define subghz_protocol_encoder_common_yield enc_rojaflex__common_yield

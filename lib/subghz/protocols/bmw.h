@@ -14,7 +14,6 @@ typedef struct SubGhzProtocolDecoderBMW SubGhzProtocolDecoderBMW;
 typedef struct SubGhzProtocolEncoderBMW SubGhzProtocolEncoderBMW;
 
 extern const SubGhzProtocolDecoder subghz_protocol_bmw_decoder;
-extern const SubGhzProtocolEncoder subghz_protocol_bmw_encoder;
 extern const SubGhzProtocol subghz_protocol_bmw;
 
 void* subghz_protocol_decoder_bmw_alloc(SubGhzEnvironment* environment);
@@ -30,6 +29,10 @@ SubGhzProtocolStatus
     subghz_protocol_decoder_bmw_deserialize(void* context, FlipperFormat* flipper_format);
 void subghz_protocol_decoder_bmw_get_string(void* context, FuriString* output);
 
+// Encoder: externalized (see applications/main/subghz/protocols_ext/enc_bmw.c,
+// loaded as a "enc_bmw" SD plugin, 2026-12-12). These prototypes exist only so that
+// plugin's own (name-mangled) definitions have something to match against; core never calls
+// or links them directly - subghz_protocol_bmw's .encoder field is an external bridge.
 void* subghz_protocol_encoder_bmw_alloc(SubGhzEnvironment* environment);
 void subghz_protocol_encoder_bmw_free(void* context);
 void subghz_protocol_encoder_bmw_stop(void* context);

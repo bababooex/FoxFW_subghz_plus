@@ -1,5 +1,3 @@
-
-
 #include "subghz_decode_plugin_desc.h"
 #include <lib/subghz/blocks/generic.h>
 #include <furi.h>

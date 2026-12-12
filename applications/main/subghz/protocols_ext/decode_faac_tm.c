@@ -1,45 +1,43 @@
-
-
+/* decode_faac_tm.fal : SD get_string for faac_tm (externalized 2026-12-12). */
 #include "subghz_decode_plugin_desc.h"
+
+#include <lib/subghz/protocols/faac_tm.h>
+#include <lib/subghz/blocks/decoder.h>
 #include <lib/subghz/blocks/generic.h>
-#include <furi.h>
 
-#define DIP_PATTERN "%c%c%c%c%c%c%c%c%c%c%c%c"
-#define DATA_TO_DIP(dip)                                                                 \
-    (dip & 0x800 ? '1' : '0'), (dip & 0x400 ? '1' : '0'), (dip & 0x200 ? '1' : '0'),     \
-        (dip & 0x100 ? '1' : '0'), (dip & 0x080 ? '1' : '0'), (dip & 0x040 ? '1' : '0'), \
-        (dip & 0x020 ? '1' : '0'), (dip & 0x010 ? '1' : '0'), (dip & 0x008 ? '1' : '0'), \
-        (dip & 0x004 ? '1' : '0'), (dip & 0x002 ? '1' : '0'), (dip & 0x001 ? '1' : '0')
+/* mirrors lib/subghz/protocols/faac_tm.c's struct SubGhzProtocolDecoderFaacTm layout */
+typedef struct SubGhzProtocolDecoderFaacTm {
+    SubGhzProtocolDecoderBase base;
+    SubGhzBlockDecoder decoder;
+    SubGhzBlockGeneric generic;
+    uint32_t te_sum;
+    uint32_t measured_te;
+} SubGhzProtocolDecoderFaacTm;
 
-static void decode_faac_tm_get_string(const SubGhzDecodeInput* input, FuriString* output) {
-    if(!input || !input->generic) return;
-    SubGhzBlockGeneric* generic = input->generic;
-    uint32_t te = (input->extra && input->extra_count > 0) ? (uint32_t)input->extra[0] : 0;
-    uint32_t data = (uint32_t)(generic->data & 0xFFF);
+static void faac_tm_decode(const SubGhzDecodeInput* input, FuriString* output) {
+    if(!input || !input->decoder) return;
+    SubGhzProtocolDecoderFaacTm* instance = input->decoder;
     furi_string_cat_printf(
         output,
-        "%s %dbit\r\n"
-        "Key:0x%03lX    Te:%luus\r\n"
-        "DIP:" DIP_PATTERN "\r\n",
-        generic->protocol_name,
-        generic->data_count_bit,
-        (unsigned long)data,
-        (unsigned long)te,
-        DATA_TO_DIP(data));
+        "%s 12bit\r\n"
+        "Key:%03llX Te:%luus\r\n"
+        "DIP-switch fixed code\r\n",
+        instance->generic.protocol_name,
+        (unsigned long long)instance->generic.data,
+        (unsigned long)instance->measured_te);
 }
 
 static const SubGhzDecodeEntry decode_faac_tm_items[] = {
-    {.name = "Faac TM", .get_string = decode_faac_tm_get_string},
+    {.name = SUBGHZ_PROTOCOL_FAAC_TM_NAME, .get_string = faac_tm_decode},
 };
 static const SubGhzDecodeRegistry decode_faac_tm_registry = {
     .items = decode_faac_tm_items,
-    .size = 1,
+    .size = COUNT_OF(decode_faac_tm_items),
 };
 static const FlipperAppPluginDescriptor decode_faac_tm_descriptor = {
     .appid = SUBGHZ_DECODE_PLUGIN_APP_ID,
     .ep_api_version = SUBGHZ_DECODE_PLUGIN_API_VERSION,
-    .entry_point = &decode_faac_tm_registry,
-};
+    .entry_point = &decode_faac_tm_registry};
 const FlipperAppPluginDescriptor* decode_faac_tm_ep(void) {
     return &decode_faac_tm_descriptor;
 }

@@ -1,13 +1,12 @@
 #include "cardin_s508.h"
-#include "decode_plugin.h"
 
 #include <lib/toolbox/manchester_decoder.h>
 #include "../blocks/const.h"
 #include "../blocks/decoder.h"
 #include "../blocks/encoder.h"
-#include "../encode_plugin.h"
 #include "../blocks/generic.h"
 #include "../blocks/math.h"
+#include "decode_plugin.h"
 
 #define TAG "SubGhzProtocolCardinS508"
 
@@ -70,16 +69,13 @@ const SubGhzProtocolEncoder subghz_protocol_cardin_s508_encoder = {
     .yield = NULL,
 };
 
-static const SubGhzEncoderExternal subghz_protocol_cardin_s508_encoder_ext =
-    SUBGHZ_ENCODER_EXTERNAL("enc_recon_manchester");
-
 const SubGhzProtocol subghz_protocol_cardin_s508 = {
     .name = SUBGHZ_PROTOCOL_CARDIN_S508_NAME,
     .type = SubGhzProtocolTypeDynamic,
     .flag = SubGhzProtocolFlag_868 | SubGhzProtocolFlag_FM | SubGhzProtocolFlag_Decodable |
-            SubGhzProtocolFlag_Load | SubGhzProtocolFlag_Save | SubGhzProtocolFlag_Send,
+            SubGhzProtocolFlag_Save,
     .decoder = &subghz_protocol_cardin_s508_decoder,
-    .encoder = &subghz_protocol_cardin_s508_encoder_ext.vtable,
+    .encoder = &subghz_protocol_cardin_s508_encoder,
 };
 
 static void subghz_protocol_decoder_cardin_s508_reset_accumulators(
@@ -270,8 +266,12 @@ SubGhzProtocolStatus
 void subghz_protocol_decoder_cardin_s508_get_string(void* context, FuriString* output) {
     furi_assert(context);
     SubGhzProtocolDecoderCardinS508* instance = context;
-        const SubGhzDecodeInput input = {
+    const SubGhzDecodeInput input = {
+        .decoder = context,
         .generic = &instance->generic,
+        .extra = NULL,
+        .extra_count = 0,
+        .aux = NULL,
     };
-    subghz_decode_plugin_get_string("Cardin S508", &input, output);
+    subghz_decode_plugin_get_string(instance->generic.protocol_name, &input, output);
 }

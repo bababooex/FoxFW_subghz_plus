@@ -3,9 +3,10 @@
 #include "../blocks/const.h"
 #include "../blocks/custom_btn_i.h"
 #include "../blocks/decoder.h"
-#include "../blocks/encoder.h"
 #include "../blocks/generic.h"
 #include "../blocks/math.h"
+#include "../encode_plugin.h"
+#include "decode_plugin.h"
 
 #include <string.h>
 
@@ -50,21 +51,8 @@ static const SubGhzBlockConst subghz_protocol_kia_const = {
 #define KIA_V0_SUZUKI_GAP      2000U
 #define KIA_V0_SUZUKI_GAP_SPAN 500U
 
-#define KIA_V0_TYPE1_SYNC                750U
-#define KIA_V0_TYPE1_PREAMBLE_PAIRS      0x13FU
-#define KIA_V0_TYPE2_PREAMBLE_PAIRS      0x140U
-#define KIA_V0_TAIL_PREAMBLE_PAIRS       0x0FU
-#define KIA_V0_MITSU_TAIL_PREAMBLE_PAIRS 0x50U
-#define KIA_V0_MITSU_PREAMBLE_MIN        72U
-#define KIA_V0_MITSU_PREAMBLE_MAX        88U
-#define KIA_V0_HONDA_PREAMBLE_PAIRS      40U
-#define KIA_V0_HONDA_SYNC_PAIRS          4U
-#define KIA_V0_HONDA_WIRE_BITS           56U
-
-#define KIA_V0_UPLOAD_CAPACITY                                                       \
-    ((KIA_V0_TYPE2_PREAMBLE_PAIRS * 2U) + 2U + (KIA_V0_BIT_COUNT_SUZUKI * 2U) + 3U + \
-     (KIA_V0_MITSU_TAIL_PREAMBLE_PAIRS * 2U) + (KIA_V0_BIT_COUNT_SUZUKI * 2U) + 4U)
-#define KIA_V0_ENCODER_DEFAULT_REPEAT 3U
+#define KIA_V0_MITSU_PREAMBLE_MIN 72U
+#define KIA_V0_MITSU_PREAMBLE_MAX 88U
 
 typedef enum {
     KiaV0DecoderStepReset = 0,
@@ -94,14 +82,6 @@ struct SubGhzProtocolDecoderKIA {
     bool have_last_kia;
 };
 
-struct SubGhzProtocolEncoderKIA {
-    SubGhzProtocolEncoderBase base;
-    SubGhzProtocolBlockEncoder encoder;
-    SubGhzBlockGeneric generic;
-
-    uint8_t type;
-};
-
 static const uint8_t kia_v0_honda_crc_table[16] = {
     0x4A,
     0x25,
@@ -119,16 +99,6 @@ static const uint8_t kia_v0_honda_crc_table[16] = {
     0x77,
     0xBF,
     0xDB,
-};
-
-static const char* const kia_v0_honda_button_names[7] = {
-    "Unlock",
-    "Trunk",
-    "Lock2",
-    "Unlock2",
-    "Trunk2",
-    "Unlock3",
-    "Trunk3",
 };
 
 #define kia_v0_crc8_poly(data, len) subghz_protocol_blocks_crc8((data), (len), 0x7F, 0x00)
@@ -338,54 +308,6 @@ static uint8_t kia_v0_infer_type_from_bits(uint32_t bits) {
     return KIA_V0_TYPE_KIA;
 }
 
-static const char* kia_v0_protocol_name(uint8_t type) {
-    switch(type) {
-    case KIA_V0_TYPE_SUZUKI:
-        return "Suzuki V0";
-    case KIA_V0_TYPE_HONDA:
-        return "Honda V0";
-    case KIA_V0_TYPE_MITSU:
-        return "Mitsubishi V0";
-    default:
-        return SUBGHZ_PROTOCOL_KIA_V0_NAME;
-    }
-}
-
-static const char* kia_v0_button_name(uint8_t button, uint8_t type) {
-    if(type == KIA_V0_TYPE_HONDA) {
-        if((button >= 1U) && (button <= COUNT_OF(kia_v0_honda_button_names))) {
-            return kia_v0_honda_button_names[button - 1U];
-        }
-        return "??";
-    }
-    if(type == KIA_V0_TYPE_SUZUKI) {
-        switch(button) {
-        case 0x03:
-            return "Lock";
-        case 0x04:
-            return "Unlock";
-        case 0x02:
-            return "Trunk";
-        case 0x01:
-            return "Panic";
-        default:
-            return "??";
-        }
-    }
-    switch(button) {
-    case 0x01:
-        return "Lock";
-    case 0x02:
-        return "Unlock";
-    case 0x03:
-        return "Trunk";
-    case 0x04:
-        return "Panic";
-    default:
-        return "??";
-    }
-}
-
 static void kia_v0_parse_family_raw(uint64_t raw, uint8_t type, KiaV0Fields* fields) {
     fields->type = type;
     fields->serial = (type == KIA_V0_TYPE_SUZUKI) ? (uint32_t)((raw >> 16U) & 0x0FFFFFFFULL) :
@@ -477,13 +399,8 @@ const SubGhzProtocolDecoder subghz_protocol_kia_decoder = {
     .get_string = subghz_protocol_decoder_kia_get_string,
 };
 
-const SubGhzProtocolEncoder subghz_protocol_kia_encoder = {
-    .alloc = subghz_protocol_encoder_kia_alloc,
-    .free = subghz_protocol_encoder_kia_free,
-    .deserialize = subghz_protocol_encoder_kia_deserialize,
-    .stop = subghz_protocol_encoder_kia_stop,
-    .yield = subghz_protocol_encoder_kia_yield,
-};
+static const SubGhzEncoderExternal subghz_protocol_kia_v0_encoder_ext =
+    SUBGHZ_ENCODER_EXTERNAL("enc_kia_v0");
 
 const SubGhzProtocol subghz_protocol_kia_v0 = {
     .name = SUBGHZ_PROTOCOL_KIA_V0_NAME,
@@ -492,7 +409,7 @@ const SubGhzProtocol subghz_protocol_kia_v0 = {
             SubGhzProtocolFlag_FM | SubGhzProtocolFlag_Decodable | SubGhzProtocolFlag_Load |
             SubGhzProtocolFlag_Save | SubGhzProtocolFlag_Send,
     .decoder = &subghz_protocol_kia_decoder,
-    .encoder = &subghz_protocol_kia_encoder,
+    .encoder = &subghz_protocol_kia_v0_encoder_ext.vtable,
 };
 
 void* subghz_protocol_decoder_kia_alloc(SubGhzEnvironment* environment) {
@@ -717,59 +634,19 @@ void subghz_protocol_decoder_kia_get_string(void* context, FuriString* output) {
     KiaV0Fields fields;
     kia_v0_parse_data(&instance->generic, instance->type, &fields, &instance->packet_bit_count);
 
+    /* Debug "Signal Settings" editor setup must run regardless of whether the SD-card
+     * display plugin is available, so it stays here rather than in decode_kia_v0.c. */
     subghz_custom_btn_set_original_if_unset(fields.button);
     subghz_custom_btn_set_max(instance->type == KIA_V0_TYPE_HONDA ? 3U : 4U);
-    uint8_t custom_btn_id = subghz_custom_btn_get();
-    uint8_t display_btn = (custom_btn_id == SUBGHZ_CUSTOM_BTN_OK) ? fields.button : custom_btn_id;
-    if(instance->type == KIA_V0_TYPE_SUZUKI) {
-        switch(custom_btn_id) {
-        case SUBGHZ_CUSTOM_BTN_UP:
-            display_btn = 0x03U;
-            break;
-        case SUBGHZ_CUSTOM_BTN_DOWN:
-            display_btn = 0x04U;
-            break;
-        case SUBGHZ_CUSTOM_BTN_LEFT:
-            display_btn = 0x02U;
-            break;
-        case SUBGHZ_CUSTOM_BTN_RIGHT:
-            display_btn = 0x01U;
-            break;
-        default:
-            break;
-        }
-    } else if(instance->type == KIA_V0_TYPE_HONDA) {
-        switch(custom_btn_id) {
-        case SUBGHZ_CUSTOM_BTN_UP:
-            display_btn = 0x03U;
-            break;
-        case SUBGHZ_CUSTOM_BTN_DOWN:
-            display_btn = 0x01U;
-            break;
-        case SUBGHZ_CUSTOM_BTN_LEFT:
-            display_btn = 0x02U;
-            break;
-        default:
-            break;
-        }
-    }
 
-    const char* sn_fmt =
-        (instance->type == KIA_V0_TYPE_HONDA) ?
-            "%s %ubit\r\nKey:%016llX\r\nSn:%06lX Btn:%01X [%s]\r\nCnt:%04X CRC:%02X [%s]\r\n" :
-            "%s %ubit\r\nKey:%016llX\r\nSn:%07lX Btn:%01X [%s]\r\nCnt:%04X CRC:%02X [%s]\r\n";
-    furi_string_cat_printf(
-        output,
-        sn_fmt,
-        kia_v0_protocol_name(instance->type),
-        instance->packet_bit_count,
-        (unsigned long long)instance->generic.data,
-        (unsigned long)fields.serial,
-        display_btn,
-        kia_v0_button_name(display_btn, instance->type),
-        fields.counter,
-        fields.crc,
-        fields.crc_valid ? "OK" : "ERR");
+    const SubGhzDecodeInput input = {
+        .decoder = context,
+        .generic = &instance->generic,
+        .extra = NULL,
+        .extra_count = 0,
+        .aux = NULL,
+    };
+    subghz_decode_plugin_get_string(instance->generic.protocol_name, &input, output);
 }
 
 SubGhzProtocolStatus subghz_protocol_decoder_kia_serialize(
@@ -865,329 +742,3 @@ SubGhzProtocolStatus
     return SubGhzProtocolStatusOk;
 }
 
-/* ---- Encoder ---- */
-
-static size_t kia_v0_append_short_pairs(LevelDuration* upload, size_t index, size_t count) {
-    for(size_t i = 0; i < count && index + 2U <= KIA_V0_UPLOAD_CAPACITY; i++) {
-        upload[index++] = level_duration_make(true, (uint32_t)subghz_protocol_kia_const.te_short);
-        upload[index++] = level_duration_make(false, (uint32_t)subghz_protocol_kia_const.te_short);
-    }
-    return index;
-}
-
-static size_t
-    kia_v0_append_data_pairs(LevelDuration* upload, size_t index, uint64_t data, uint8_t bit_count) {
-    for(int bit = bit_count - 1; bit >= 0 && index + 2U <= KIA_V0_UPLOAD_CAPACITY; bit--) {
-        const uint32_t duration = ((data >> bit) & 1ULL) ?
-                                      (uint32_t)subghz_protocol_kia_const.te_long :
-                                      (uint32_t)subghz_protocol_kia_const.te_short;
-        upload[index++] = level_duration_make(true, duration);
-        upload[index++] = level_duration_make(false, duration);
-    }
-    return index;
-}
-
-static void kia_v0_build_kia_upload(SubGhzProtocolEncoderKIA* instance, uint64_t raw) {
-    size_t index = 0;
-    LevelDuration* up = instance->encoder.upload;
-
-    up[index++] = level_duration_make(true, KIA_V0_TYPE1_SYNC);
-    up[index++] = level_duration_make(false, KIA_V0_TYPE1_SYNC);
-    index = kia_v0_append_short_pairs(up, index, KIA_V0_TYPE1_PREAMBLE_PAIRS);
-    index = kia_v0_append_data_pairs(up, index, raw, KIA_V0_BIT_COUNT_KIA);
-    up[index++] = level_duration_make(true, 1500);
-    up[index++] = level_duration_make(false, 1500);
-    index = kia_v0_append_short_pairs(up, index, KIA_V0_TAIL_PREAMBLE_PAIRS);
-    index = kia_v0_append_data_pairs(up, index, raw, KIA_V0_BIT_COUNT_KIA);
-    up[index++] = level_duration_make(true, KIA_V0_KIA_GAP);
-
-    instance->encoder.front = 0;
-    instance->encoder.size_upload = index;
-}
-
-static void kia_v0_build_mitsu_upload(SubGhzProtocolEncoderKIA* instance, uint64_t raw) {
-    size_t index = 0;
-    LevelDuration* up = instance->encoder.upload;
-
-    up[index++] = level_duration_make(true, KIA_V0_TYPE1_SYNC);
-    up[index++] = level_duration_make(false, KIA_V0_TYPE1_SYNC);
-    index = kia_v0_append_short_pairs(up, index, KIA_V0_TYPE1_PREAMBLE_PAIRS);
-    index = kia_v0_append_data_pairs(up, index, raw, KIA_V0_BIT_COUNT_KIA);
-    up[index++] = level_duration_make(true, 1500);
-    up[index++] = level_duration_make(false, 1500);
-    index = kia_v0_append_short_pairs(up, index, KIA_V0_MITSU_TAIL_PREAMBLE_PAIRS);
-    index = kia_v0_append_data_pairs(up, index, raw, KIA_V0_BIT_COUNT_KIA);
-    up[index++] = level_duration_make(true, 1500);
-    up[index++] = level_duration_make(false, 1500);
-
-    instance->encoder.front = 0;
-    instance->encoder.size_upload = index;
-}
-
-static void kia_v0_build_suzuki_upload(SubGhzProtocolEncoderKIA* instance, uint64_t shifted) {
-    size_t index = 0;
-    LevelDuration* up = instance->encoder.upload;
-
-    index = kia_v0_append_short_pairs(up, index, KIA_V0_TYPE2_PREAMBLE_PAIRS);
-    index = kia_v0_append_data_pairs(up, index, shifted, KIA_V0_BIT_COUNT_SUZUKI);
-    up[index++] = level_duration_make(false, KIA_V0_SUZUKI_GAP);
-    up[index++] = level_duration_make(true, KIA_V0_SUZUKI_GAP);
-    up[index++] = level_duration_make(false, (uint32_t)subghz_protocol_kia_const.te_short);
-    index = kia_v0_append_short_pairs(up, index, KIA_V0_TAIL_PREAMBLE_PAIRS);
-    index = kia_v0_append_data_pairs(up, index, shifted, KIA_V0_BIT_COUNT_SUZUKI);
-
-    instance->encoder.front = 0;
-    instance->encoder.size_upload = index;
-}
-
-static void kia_v0_build_honda_upload(SubGhzProtocolEncoderKIA* instance, uint64_t raw) {
-    size_t index = 0;
-    LevelDuration* up = instance->encoder.upload;
-    const uint64_t transformed = kia_v0_honda_transform(raw);
-
-    index = kia_v0_append_short_pairs(up, index, KIA_V0_HONDA_PREAMBLE_PAIRS);
-    for(size_t pair = 0; pair < KIA_V0_HONDA_SYNC_PAIRS; pair++) {
-        up[index++] = level_duration_make(true, (uint32_t)subghz_protocol_kia_const.te_long);
-        up[index++] = level_duration_make(false, (uint32_t)subghz_protocol_kia_const.te_long);
-    }
-    index = kia_v0_append_data_pairs(up, index, transformed, KIA_V0_HONDA_WIRE_BITS);
-    up[index++] = level_duration_make(true, KIA_V0_KIA_GAP);
-
-    instance->encoder.front = 0;
-    instance->encoder.size_upload = index;
-}
-
-static void kia_v0_build_upload_for_type(SubGhzProtocolEncoderKIA* instance) {
-    switch(instance->type) {
-    case KIA_V0_TYPE_SUZUKI:
-        kia_v0_build_suzuki_upload(instance, instance->generic.data);
-        break;
-    case KIA_V0_TYPE_HONDA:
-        kia_v0_build_honda_upload(instance, instance->generic.data);
-        break;
-    case KIA_V0_TYPE_MITSU:
-        kia_v0_build_mitsu_upload(instance, instance->generic.data);
-        break;
-    default:
-        kia_v0_build_kia_upload(instance, instance->generic.data);
-        break;
-    }
-}
-
-void* subghz_protocol_encoder_kia_alloc(SubGhzEnvironment* environment) {
-    UNUSED(environment);
-    SubGhzProtocolEncoderKIA* instance = calloc(1, sizeof(SubGhzProtocolEncoderKIA));
-    furi_check(instance);
-    instance->base.protocol = &subghz_protocol_kia_v0;
-    instance->generic.protocol_name = instance->base.protocol->name;
-    instance->encoder.repeat = KIA_V0_ENCODER_DEFAULT_REPEAT;
-    instance->encoder.upload = malloc(KIA_V0_UPLOAD_CAPACITY * sizeof(LevelDuration));
-    furi_check(instance->encoder.upload);
-    return instance;
-}
-
-void subghz_protocol_encoder_kia_free(void* context) {
-    furi_check(context);
-    SubGhzProtocolEncoderKIA* instance = context;
-    free(instance->encoder.upload);
-    free(instance);
-}
-
-void subghz_protocol_encoder_kia_stop(void* context) {
-    furi_check(context);
-    SubGhzProtocolEncoderKIA* instance = context;
-    instance->encoder.is_running = false;
-}
-
-LevelDuration subghz_protocol_encoder_kia_yield(void* context) {
-    furi_check(context);
-    SubGhzProtocolEncoderKIA* instance = context;
-    if(instance->encoder.repeat == 0 || !instance->encoder.is_running) {
-        instance->encoder.is_running = false;
-        return level_duration_reset();
-    }
-    LevelDuration ret = instance->encoder.upload[instance->encoder.front];
-    if(++instance->encoder.front == instance->encoder.size_upload) {
-        instance->encoder.repeat--;
-        instance->encoder.front = 0;
-    }
-    return ret;
-}
-
-void subghz_protocol_encoder_kia_set_button(void* context, uint8_t button) {
-    furi_check(context);
-    SubGhzProtocolEncoderKIA* instance = context;
-    instance->generic.btn = (instance->type == KIA_V0_TYPE_HONDA) ? (button & 0x07U) :
-                                                                    (button & 0x0FU);
-}
-
-void subghz_protocol_encoder_kia_set_counter(void* context, uint16_t counter) {
-    furi_check(context);
-    SubGhzProtocolEncoderKIA* instance = context;
-    instance->generic.cnt = counter;
-}
-
-void subghz_protocol_encoder_kia_increment_counter(void* context) {
-    furi_check(context);
-    SubGhzProtocolEncoderKIA* instance = context;
-    instance->generic.cnt = (instance->generic.cnt + 1U) & 0xFFFFU;
-}
-
-uint16_t subghz_protocol_encoder_kia_get_counter(void* context) {
-    furi_check(context);
-    SubGhzProtocolEncoderKIA* instance = context;
-    return (uint16_t)(instance->generic.cnt & 0xFFFFU);
-}
-
-uint8_t subghz_protocol_encoder_kia_get_button(void* context) {
-    furi_check(context);
-    SubGhzProtocolEncoderKIA* instance = context;
-    return (uint8_t)instance->generic.btn;
-}
-
-/* KAT's generic-button convention: for Kia/Mitsubishi the SUBGHZ_CUSTOM_BTN_UP/DOWN/LEFT/RIGHT
- * values (1/2/3/4) already equal that type's own Lock/Unlock/Trunk/Panic codes; Suzuki and Honda
- * use different native codes for the same four (three for Honda, which has no Panic) directions. */
-static uint8_t kia_v0_map_button(uint8_t type, uint8_t custom_btn_id, uint8_t original_btn) {
-    switch(type) {
-    case KIA_V0_TYPE_SUZUKI:
-        switch(custom_btn_id) {
-        case SUBGHZ_CUSTOM_BTN_UP:
-            return 0x03U;
-        case SUBGHZ_CUSTOM_BTN_DOWN:
-            return 0x04U;
-        case SUBGHZ_CUSTOM_BTN_LEFT:
-            return 0x02U;
-        case SUBGHZ_CUSTOM_BTN_RIGHT:
-            return 0x01U;
-        default:
-            return original_btn;
-        }
-    case KIA_V0_TYPE_HONDA:
-        switch(custom_btn_id) {
-        case SUBGHZ_CUSTOM_BTN_UP:
-            return 0x03U;
-        case SUBGHZ_CUSTOM_BTN_DOWN:
-            return 0x01U;
-        case SUBGHZ_CUSTOM_BTN_LEFT:
-            return 0x02U;
-        default:
-            return original_btn;
-        }
-    default:
-        switch(custom_btn_id) {
-        case SUBGHZ_CUSTOM_BTN_UP:
-            return 0x01U;
-        case SUBGHZ_CUSTOM_BTN_DOWN:
-            return 0x02U;
-        case SUBGHZ_CUSTOM_BTN_LEFT:
-            return 0x03U;
-        case SUBGHZ_CUSTOM_BTN_RIGHT:
-            return 0x04U;
-        default:
-            return original_btn;
-        }
-    }
-}
-
-SubGhzProtocolStatus
-    subghz_protocol_encoder_kia_deserialize(void* context, FlipperFormat* flipper_format) {
-    furi_check(context);
-    SubGhzProtocolEncoderKIA* instance = context;
-    instance->encoder.is_running = false;
-    instance->encoder.front = 0;
-    instance->encoder.repeat = KIA_V0_ENCODER_DEFAULT_REPEAT;
-
-    SubGhzProtocolStatus status =
-        subghz_block_generic_deserialize(&instance->generic, flipper_format);
-    if(status != SubGhzProtocolStatusOk) return status;
-
-    const uint32_t bits = instance->generic.data_count_bit;
-    if(bits != KIA_V0_BIT_COUNT_KIA && bits != KIA_V0_BIT_COUNT_SUZUKI &&
-       bits != KIA_V0_BIT_COUNT_HONDA) {
-        return SubGhzProtocolStatusErrorValueBitCount;
-    }
-
-    uint32_t type_u32 = kia_v0_infer_type_from_bits(bits);
-    flipper_format_rewind(flipper_format);
-    if(flipper_format_read_uint32(flipper_format, "Type", &type_u32, 1) && type_u32 >= 1 &&
-       type_u32 <= 4) {
-        instance->type = (uint8_t)type_u32;
-    } else {
-        FuriString* proto = furi_string_alloc();
-        uint8_t named = 0;
-        flipper_format_rewind(flipper_format);
-        if(flipper_format_read_string(flipper_format, "Protocol", proto)) {
-            named = kia_v0_type_from_protocol_name(furi_string_get_cstr(proto));
-        }
-        furi_string_free(proto);
-        instance->type = named ? named : (uint8_t)kia_v0_infer_type_from_bits(bits);
-    }
-
-    KiaV0Fields fields;
-    kia_v0_parse_data(&instance->generic, instance->type, &fields, NULL);
-
-    uint32_t ser_u32 = instance->generic.serial;
-    uint32_t cnt_u32 = instance->generic.cnt;
-    flipper_format_rewind(flipper_format);
-    flipper_format_read_uint32(flipper_format, "Serial", &ser_u32, 1);
-    flipper_format_rewind(flipper_format);
-    flipper_format_read_uint32(flipper_format, "Cnt", &cnt_u32, 1);
-
-    /* Button remap: UP/DOWN/LEFT/RIGHT -> this type's native code; OK/no-override keeps the
-     * captured button. This is a new port, so (unlike the enc_*.c bugs fixed earlier this
-     * session) it is wired up to subghz_custom_btn_get() from the start. */
-    subghz_custom_btn_set_original_if_unset(fields.button);
-    subghz_custom_btn_set_max(instance->type == KIA_V0_TYPE_HONDA ? 3U : 4U);
-    uint8_t button =
-        kia_v0_map_button(instance->type, subghz_custom_btn_get(), fields.button);
-    subghz_block_generic_global_button_override_get(&button);
-
-    uint32_t cnt_mult = furi_hal_subghz_get_rolling_counter_mult();
-    if(cnt_mult == 0U) cnt_mult = 1U;
-    uint32_t override_cnt = 0;
-    if(subghz_block_generic_global_counter_override_get(&override_cnt)) {
-        cnt_u32 = override_cnt;
-    } else {
-        cnt_u32 += cnt_mult;
-    }
-
-    instance->generic.serial = ser_u32;
-    instance->generic.btn = button;
-    instance->generic.cnt = cnt_u32 & 0xFFFFU;
-    instance->generic.data = kia_v0_build_frame(
-        instance->type, instance->generic.serial, button, (uint16_t)instance->generic.cnt);
-    instance->generic.data_count_bit = (instance->type == KIA_V0_TYPE_SUZUKI) ?
-                                            KIA_V0_BIT_COUNT_SUZUKI :
-                                        (instance->type == KIA_V0_TYPE_HONDA) ?
-                                            KIA_V0_BIT_COUNT_HONDA :
-                                            KIA_V0_BIT_COUNT_KIA;
-
-    uint32_t repeat = KIA_V0_ENCODER_DEFAULT_REPEAT;
-    flipper_format_rewind(flipper_format);
-    flipper_format_read_uint32(flipper_format, "Repeat", &repeat, 1);
-    instance->encoder.repeat = repeat ? repeat : KIA_V0_ENCODER_DEFAULT_REPEAT;
-
-    kia_v0_build_upload_for_type(instance);
-    if(instance->encoder.size_upload == 0) {
-        return SubGhzProtocolStatusErrorEncoderGetUpload;
-    }
-
-    uint8_t key_bytes[8];
-    kia_v0_u64_to_bytes_be(instance->generic.data, key_bytes);
-    flipper_format_rewind(flipper_format);
-    flipper_format_insert_or_update_hex(flipper_format, "Key", key_bytes, sizeof(key_bytes));
-    flipper_format_rewind(flipper_format);
-    flipper_format_insert_or_update_uint32(flipper_format, "Serial", &instance->generic.serial, 1);
-    flipper_format_rewind(flipper_format);
-    uint32_t btn_store = instance->generic.btn;
-    flipper_format_insert_or_update_uint32(flipper_format, "Btn", &btn_store, 1);
-    flipper_format_rewind(flipper_format);
-    flipper_format_insert_or_update_uint32(flipper_format, "Cnt", &instance->generic.cnt, 1);
-    flipper_format_rewind(flipper_format);
-    uint32_t type_store = instance->type;
-    flipper_format_insert_or_update_uint32(flipper_format, "Type", &type_store, 1);
-
-    instance->encoder.is_running = true;
-    return SubGhzProtocolStatusOk;
-}

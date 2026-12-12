@@ -30,11 +30,10 @@ bool subghz_scene_fiat_v1_key_on_event(void* context, SceneManagerEvent event) {
         FlipperFormat* fff = subghz_txrx_get_fff_data(subghz->txrx);
         uint32_t epoch = 0U;
         if(fff) {
+            uint8_t disk_key[6];
+            fiat_v1_hitag2_key_cipher_to_disk(subghz->fiat_v1_key_edit.key_bytes, disk_key);
             flipper_format_insert_or_update_hex(
-                fff,
-                FIAT_V1_HITAG2_KEY_FIELD,
-                subghz->fiat_v1_key_edit.key_bytes,
-                sizeof(subghz->fiat_v1_key_edit.key_bytes));
+                fff, FIAT_V1_HITAG2_KEY_FIELD, disk_key, sizeof(disk_key));
             flipper_format_insert_or_update_uint32(fff, FIAT_V1_HITAG2_EPOCH_FIELD, &epoch, 1U);
         }
         scene_manager_next_scene(subghz->scene_manager, SubGhzSceneTransmitter);

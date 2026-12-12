@@ -14,7 +14,7 @@
 
 typedef struct SubGhzProtocolDecoderPorscheTouareg SubGhzProtocolDecoderPorscheTouareg;
 
-extern const SubGhzProtocol subghz_protocol_porsche_touareg;
+extern const SubGhzProtocol porsche_touareg_protocol;
 
 void* subghz_protocol_decoder_porsche_touareg_alloc(SubGhzEnvironment* environment);
 void subghz_protocol_decoder_porsche_touareg_free(void* context);

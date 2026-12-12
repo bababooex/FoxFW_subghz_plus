@@ -1,7 +1,8 @@
-
+/* decode_ford_v1.fal : SD get_string for ford_v1 (auto-split v5). FoxFW2.0 2026-10-21. */
 #include "subghz_decode_plugin_desc.h"
 #include <string.h>
 #include <lib/subghz/protocols/ford_v1.h>
+#include <lib/subghz/protocols/ford_v1_jlr.h>
 #include <lib/subghz/blocks/custom_btn_i.h>
 #include <string.h>
 
@@ -28,6 +29,12 @@ typedef struct SubGhzProtocolDecoderFordV1 {
     uint8_t sync_events[8];
 
     uint8_t encryption_supported;
+
+    // Mirrors lib/subghz/protocols/ford_v1.c's struct tail exactly (same field order/size) -
+    // this plugin reads the real decoder instance through this locally-duplicated layout.
+    uint8_t jlr;
+    uint8_t jlr_deciphered;
+    uint8_t jlr_key[16];
 } SubGhzProtocolDecoderFordV1;
 
 static const char* ford_v1_get_button_name(uint8_t btn);
@@ -65,12 +72,44 @@ static void ford_v1_decode(const SubGhzDecodeInput* input, FuriString* output) {
     if(!input || !input->decoder) return;
     SubGhzProtocolDecoderFordV1* instance = input->decoder;
 
+
     uint64_t key1 = instance->generic.data;
     uint64_t key2 = instance->data2;
     uint32_t crc = instance->crc_calc;
     uint16_t crc16 = crc & 0xFFFF;
 
-    if(instance->encryption_supported) {
+    if(instance->jlr && !instance->jlr_deciphered) {
+        furi_string_cat_printf(
+            output,
+            "%s (JLR) %dbit\r\n"
+            "%014llX%06llX\r\n"
+            "%010llX%04lX\r\n"
+            "Need JLR key to decode\r\n",
+            instance->generic.protocol_name,
+            instance->generic.data_count_bit,
+            (unsigned long long)key1,
+            (unsigned long long)(key2 >> 40),
+            (unsigned long long)(key2 & 0xFFFFFFFFFFULL),
+            (unsigned long)crc16);
+    } else if(instance->jlr) {
+        const char* btn_name = ford_v1_jlr_button_name(instance->generic.btn);
+        furi_string_cat_printf(
+            output,
+            "%s (JLR) %dbit\r\n"
+            "%014llX%06llX\r\n"
+            "%010llX%04lX\r\n"
+            "Sn:%08lX [%s]\r\n"
+            "Cnt:%05lX\r\n",
+            instance->generic.protocol_name,
+            instance->generic.data_count_bit,
+            (unsigned long long)key1,
+            (unsigned long long)(key2 >> 40),
+            (unsigned long long)(key2 & 0xFFFFFFFFFFULL),
+            (unsigned long)crc16,
+            (unsigned long)instance->generic.serial,
+            btn_name,
+            (unsigned long)instance->generic.cnt);
+    } else if(instance->encryption_supported) {
         const char* btn_name = ford_v1_get_button_name(instance->generic.btn);
 
         uint16_t calc_crc = crc16;

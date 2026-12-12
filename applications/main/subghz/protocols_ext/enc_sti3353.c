@@ -1,5 +1,3 @@
-
-
 #define subghz_protocol_encoder_common_free enc_sti3353__common_free
 #define subghz_protocol_encoder_common_stop enc_sti3353__common_stop
 #define subghz_protocol_encoder_common_yield enc_sti3353__common_yield

@@ -1,6 +1,7 @@
 #include "cardin_s466.h"
 #include "../blocks/decoder.h"
 #include "../blocks/generic.h"
+#include "decode_plugin.h"
 
 #include <furi.h>
 #include <stdlib.h>
@@ -196,16 +197,12 @@ SubGhzProtocolStatus
 void subghz_protocol_decoder_cardin_s466_get_string(void* context, FuriString* output) {
     furi_check(context);
     SubGhzProtocolDecoderCardinS466* instance = context;
-    static const char* const rbutton[4] = {"11R", "10R", "01R", "00L?"};
-    uint8_t btn = instance->generic.btn;
-    furi_string_cat_printf(
-        output,
-        "%s 24bit\r\n"
-        "Key:%06llX\r\n"
-        "Sn:%05lX Btn:%s\r\n"
-        "9 tri-state DIP switches, fixed code\r\n",
-        instance->generic.protocol_name,
-        (unsigned long long)instance->generic.data,
-        (unsigned long)instance->generic.serial,
-        rbutton[btn & 3u]);
+    const SubGhzDecodeInput input = {
+        .decoder = context,
+        .generic = &instance->generic,
+        .extra = NULL,
+        .extra_count = 0,
+        .aux = NULL,
+    };
+    subghz_decode_plugin_get_string(instance->generic.protocol_name, &input, output);
 }

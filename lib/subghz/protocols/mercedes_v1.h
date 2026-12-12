@@ -13,7 +13,6 @@ typedef struct SubGhzProtocolDecoderMercedesV1 SubGhzProtocolDecoderMercedesV1;
 typedef struct SubGhzProtocolEncoderMercedesV1 SubGhzProtocolEncoderMercedesV1;
 
 extern const SubGhzProtocolDecoder subghz_protocol_mercedes_v1_decoder;
-extern const SubGhzProtocolEncoder subghz_protocol_mercedes_v1_encoder;
 extern const SubGhzProtocol subghz_protocol_mercedes_v1;
 
 void* subghz_protocol_decoder_mercedes_v1_alloc(SubGhzEnvironment* environment);
@@ -30,6 +29,10 @@ SubGhzProtocolStatus subghz_protocol_decoder_mercedes_v1_deserialize(
     FlipperFormat* flipper_format);
 void subghz_protocol_decoder_mercedes_v1_get_string(void* context, FuriString* output);
 
+// Encoder: externalized (see applications/main/subghz/protocols_ext/enc_mercedes_v1.c,
+// loaded as a "enc_mercedes_v1" SD plugin, 2026-12-12). These prototypes exist only so that
+// plugin's own (name-mangled) definitions have something to match against; core never calls
+// or links them directly - subghz_protocol_mercedes_v1's .encoder field is an external bridge.
 void* subghz_protocol_encoder_mercedes_v1_alloc(SubGhzEnvironment* environment);
 void subghz_protocol_encoder_mercedes_v1_free(void* context);
 void subghz_protocol_encoder_mercedes_v1_stop(void* context);

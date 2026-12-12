@@ -1,6 +1,7 @@
 #include "volvo_s40.h"
 #include "../blocks/decoder.h"
 #include "../blocks/generic.h"
+#include "decode_plugin.h"
 
 #include <furi.h>
 #include <stdlib.h>
@@ -285,15 +286,6 @@ SubGhzProtocolStatus
 void subghz_protocol_decoder_volvo_s40_get_string(void* context, FuriString* output) {
     furi_check(context);
     SubGhzProtocolDecoderVolvoS40* instance = context;
-    furi_string_cat_printf(
-        output,
-        "%s 64bit\r\n"
-        "Key:%016llX\r\n"
-        "Id:%08lX Cnt:%02lX\r\n"
-        "p5p6:%04lX (unknown, no button ID)\r\n",
-        instance->generic.protocol_name,
-        (unsigned long long)instance->generic.data,
-        (unsigned long)instance->generic.serial,
-        (unsigned long)instance->generic.cnt,
-        (unsigned long)instance->generic.seed);
+    const SubGhzDecodeInput input = {.decoder = context, .generic = &instance->generic};
+    subghz_decode_plugin_get_string(instance->generic.protocol_name, &input, output);
 }

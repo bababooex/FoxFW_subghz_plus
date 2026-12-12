@@ -1,370 +1,456 @@
-
-
-#define subghz_protocol_encoder_common_free enc_datsun_lada__common_free
-#define subghz_protocol_encoder_common_stop enc_datsun_lada__common_stop
-#define subghz_protocol_encoder_common_yield enc_datsun_lada__common_yield
-#define subghz_protocol_encoder_datsun_lada_alloc enc_datsun_lada__alloc
-#define subghz_protocol_encoder_datsun_lada_deserialize enc_datsun_lada__deserialize
+/* enc_datsun_lada.fal : SD encoder for datsun_lada (externalized 2026-12-12). */
+/* plugin-unique globals (fbt also links plugin sources into firmware.elf) */
 #define subghz_protocol_datsun_lada enc_datsun_lada__subghz_protocol_datsun_lada
-
+#define subghz_protocol_encoder_datsun_lada_alloc \
+    enc_datsun_lada__subghz_protocol_encoder_datsun_lada_alloc
+#define subghz_protocol_encoder_datsun_lada_deserialize \
+    enc_datsun_lada__subghz_protocol_encoder_datsun_lada_deserialize
+#define subghz_protocol_encoder_datsun_lada_free \
+    enc_datsun_lada__subghz_protocol_encoder_datsun_lada_free
+#define subghz_protocol_encoder_datsun_lada_stop \
+    enc_datsun_lada__subghz_protocol_encoder_datsun_lada_stop
+#define subghz_protocol_encoder_datsun_lada_yield \
+    enc_datsun_lada__subghz_protocol_encoder_datsun_lada_yield
 #include <lib/subghz/encode_plugin.h>
 #include <flipper_application/flipper_application.h>
 #include <string.h>
 #include <lib/subghz/protocols/datsun_lada.h>
 #include <lib/subghz/blocks/const.h>
-#include <lib/subghz/blocks/decoder.h>
+#include <lib/subghz/blocks/custom_btn_i.h>
 #include <lib/subghz/blocks/encoder.h>
 #include <lib/subghz/blocks/generic.h>
-#include <lib/subghz/blocks/math.h>
-#include <lib/subghz/blocks/custom_btn_i.h>
-#include <lib/subghz/protocols/common.h>
 
-#define DL_FRAME_BYTES 11
-#define DL_COUNTER_MASK 0x3FFFU
-#define DL_UPLOAD_CAPACITY 3200
-#define DL_TE_SHORT 250U
-#define DL_TE_LONG 500U
+#define DATSUN_LADA_UPLOAD_CAPACITY 3200U
+#define DATSUN_LADA_FRAME_BYTES     11U
+#define DATSUN_LADA_BITS            88U
+#define DATSUN_LADA_COUNTER_MASK    0x3FFFU
 
-static const uint8_t DL_BUTTON_CODES[8] = {0x40, 0x80, 0x20, 0x20, 0x72, 0x6A, 0x5A, 0x32};
+static const SubGhzBlockConst subghz_protocol_datsun_lada_const = {
+    .te_short = 250,
+    .te_long = 500,
+    .te_delta = 110,
+    .min_count_bit_for_found = DATSUN_LADA_BITS,
+};
 
-struct SubGhzProtocolEncoderDatsunLada {
+typedef struct SubGhzProtocolEncoderDatsunLada {
     SubGhzProtocolEncoderBase base;
     SubGhzProtocolBlockEncoder encoder;
     SubGhzBlockGeneric generic;
-    uint8_t raw[DL_FRAME_BYTES];
-};
+    uint8_t raw[DATSUN_LADA_FRAME_BYTES];
+    bool overflow;
+} SubGhzProtocolEncoderDatsunLada;
 
-static inline uint8_t dl_bit(uint8_t v, uint8_t i) {
-    return (v >> i) & 1;
+static uint8_t datsun_lada_bit(uint8_t value, uint8_t index) {
+    return (value >> index) & 1U;
 }
-static inline uint8_t dl_mask(uint8_t v) {
-    return (uint8_t)(1u << (v & 7));
+
+static uint8_t datsun_lada_mask(uint8_t value) {
+    return 1U << (value & 7U);
 }
-static uint8_t dl_predicate(const uint8_t* r) {
-    uint8_t acc, flag;
-    acc = (uint8_t)(dl_bit(r[10], 5) | (dl_bit(r[10], 4) << 1) | (dl_bit(r[10], 2) << 2));
-    flag = (dl_mask(acc) & (dl_bit(r[10], 1) ? 0x2C : 0x79)) ? 1u : 0u;
-    acc = (uint8_t)(dl_bit(r[9], 7) | (dl_bit(r[9], 3) << 1) | (dl_bit(r[9], 1) << 2));
-    if(dl_mask(acc) & (dl_bit(r[9], 0) ? 0x66 : 0x71)) flag |= 2;
-    acc = (uint8_t)(dl_bit(r[8], 6) | (dl_bit(r[8], 2) << 1) | (dl_bit(r[8], 0) << 2));
-    if(dl_mask(acc) & (dl_bit(r[7], 5) ? 0x66 : 0x71)) flag |= 4;
-    acc = (uint8_t)(dl_bit(r[7], 3) | (dl_bit(r[7], 2) << 1) | (dl_bit(r[7], 0) << 2));
-    if(dl_mask(acc) & (dl_bit(r[6], 6) ? 0x66 : 0x71)) flag |= 8;
-    acc = (uint8_t)(dl_bit(r[6], 5) | (dl_bit(r[5], 4) << 1) | (dl_bit(r[5], 3) << 2));
+
+static bool datsun_lada_predicate(const uint8_t* r) {
+    uint8_t acc = datsun_lada_bit(r[10], 5) | (datsun_lada_bit(r[10], 4) << 1) |
+                  (datsun_lada_bit(r[10], 2) << 2);
+    uint8_t flag = !!(datsun_lada_mask(acc) & (datsun_lada_bit(r[10], 1) ? 0x2C : 0x79));
+    acc = datsun_lada_bit(r[9], 7) | (datsun_lada_bit(r[9], 3) << 1) |
+          (datsun_lada_bit(r[9], 1) << 2);
+    if(datsun_lada_mask(acc) & (datsun_lada_bit(r[9], 0) ? 0x66 : 0x71)) flag |= 2;
+    acc = datsun_lada_bit(r[8], 6) | (datsun_lada_bit(r[8], 2) << 1) |
+          datsun_lada_bit(r[8], 0) << 2;
+    if(datsun_lada_mask(acc) & (datsun_lada_bit(r[7], 5) ? 0x66 : 0x71)) flag |= 4;
+    acc = datsun_lada_bit(r[7], 3) | (datsun_lada_bit(r[7], 2) << 1) |
+          (datsun_lada_bit(r[7], 0) << 2);
+    if(datsun_lada_mask(acc) & (datsun_lada_bit(r[6], 6) ? 0x66 : 0x71)) flag |= 8;
+    acc = datsun_lada_bit(r[6], 5) | (datsun_lada_bit(r[5], 4) << 1) |
+          (datsun_lada_bit(r[5], 3) << 2);
     uint8_t slot;
-    if(dl_mask(acc) & (dl_bit(r[5], 1) ? 0x2C : 0x79))
-        slot = dl_bit(flag, 3) ? 0x79 : 0x07;
-    else
-        slot = dl_bit(flag, 3) ? 0x28 : 0x7B;
-    return (dl_mask(flag) & slot) ? 1u : 0u;
+    if(datsun_lada_mask(acc) & (datsun_lada_bit(r[5], 1) ? 0x2C : 0x79)) {
+        slot = datsun_lada_bit(flag, 3) ? 0x79 : 7;
+    } else {
+        slot = datsun_lada_bit(flag, 3) ? 0x28 : 0x7B;
+    }
+    return (datsun_lada_mask(flag) & slot) != 0;
 }
-static uint8_t dl_loop_carry(const uint8_t* r) {
-    uint8_t mixed =
-        (uint8_t)((r[10] & 0xB3) ^ (r[9] & 0x80) ^ (r[8] & 0x83) ^ (r[7] & 0x22) ^ (r[5] & 0x73));
-    uint8_t carry = (dl_mask(mixed) & (dl_bit(mixed, 3) ? 0x69 : 0x96)) ? 1u : 0u;
-    mixed = (uint8_t)(mixed >> 4);
-    if(dl_mask(mixed) & (dl_bit(mixed, 3) ? 0x69 : 0x96)) carry ^= 1;
+
+static uint8_t datsun_lada_loop_carry(const uint8_t* r) {
+    uint8_t mixed = (r[10] & 0xB3) ^ (r[9] & 0x80) ^ (r[8] & 0x83) ^ (r[7] & 0x22) ^ (r[5] & 0x73);
+    uint8_t carry = !!(datsun_lada_mask(mixed) & (datsun_lada_bit(mixed, 3) ? 0x69 : 0x96));
+    mixed >>= 4;
+    if(datsun_lada_mask(mixed) & (datsun_lada_bit(mixed, 3) ? 0x69 : 0x96)) carry ^= 1;
     return carry;
 }
-static uint32_t dl_read32(const uint8_t* r, int off) {
-    return (uint32_t)r[off] | ((uint32_t)r[off + 1] << 8) | ((uint32_t)r[off + 2] << 16) |
-           ((uint32_t)r[off + 3] << 24);
+
+static uint32_t datsun_lada_read32(const uint8_t* r) {
+    return r[0] | ((uint32_t)r[1] << 8) | ((uint32_t)r[2] << 16) | ((uint32_t)r[3] << 24);
 }
-static void dl_write32(uint8_t* r, int off, uint32_t word) {
-    r[off] = (uint8_t)word;
-    r[off + 1] = (uint8_t)(word >> 8);
-    r[off + 2] = (uint8_t)(word >> 16);
-    r[off + 3] = (uint8_t)(word >> 24);
+
+static void datsun_lada_write32(uint8_t* r, uint32_t word) {
+    for(size_t i = 0; i < 4; i++)
+        r[i] = word >> (8 * i);
 }
-static void dl_shift_left(uint8_t* r, int first, int last, uint8_t carry) {
-    for(int i = first; i <= last; i++) {
-        uint8_t next = (uint8_t)(r[i] >> 7);
-        r[i] = (uint8_t)((r[i] << 1) | (carry & 1));
+
+static void datsun_lada_shift_left(uint8_t* r, size_t first, size_t last, uint8_t carry) {
+    for(size_t i = first; i <= last; i++) {
+        uint8_t next = r[i] >> 7;
+        r[i] = (r[i] << 1) | (carry & 1U);
         carry = next;
     }
 }
-static void dl_shift_right(uint8_t* r) {
-    for(int p = 0; p < 2; p++) {
+
+static void datsun_lada_shift_right(uint8_t* r) {
+    for(size_t pass = 0; pass < 2; pass++) {
         uint8_t carry = 0;
-        for(int i = 6; i >= 1; i--) {
-            uint8_t next = (uint8_t)(r[i] & 1);
-            r[i] = (uint8_t)((r[i] >> 1) | (carry << 7));
+        for(size_t i = 6; i > 0; i--) {
+            uint8_t next = r[i] & 1U;
+            r[i] = (r[i] >> 1) | (carry << 7);
             carry = next;
         }
     }
 }
-static inline uint32_t dl_rotl32(uint32_t v, int n) {
-    return (v << n) | (v >> (32 - n));
-}
-static void dl_rounds(uint8_t* r, uint32_t* stack, uint32_t* state) {
-    for(int i = 0; i < 32; i++) {
-        uint8_t hit = (uint8_t)(dl_predicate(r) ^ (uint8_t)(*stack >> 31) ^ (uint8_t)(*state >> 31));
-        dl_shift_left(r, 5, 10, hit);
+
+static void datsun_lada_rounds(uint8_t* r, uint32_t* stack, uint32_t* state) {
+    for(size_t i = 0; i < 32; i++) {
+        uint8_t hit = datsun_lada_predicate(r) ^ (*stack >> 31) ^ (*state >> 31);
+        datsun_lada_shift_left(r, 5, 10, hit);
         *stack <<= 1;
-        *state = dl_rotl32(*state, 1);
+        *state = (*state << 1) | (*state >> 31);
     }
-    for(int i = 0; i < 32; i++) {
-        *stack = (*stack << 1) | dl_predicate(r);
-        uint8_t carry = dl_loop_carry(r);
-        dl_shift_left(r, 5, 10, carry);
+    for(size_t i = 0; i < 32; i++) {
+        *stack = (*stack << 1) | datsun_lada_predicate(r);
+        uint8_t carry = datsun_lada_loop_carry(r);
+        datsun_lada_shift_left(r, 5, 10, carry);
     }
 }
-static void dl_restore(uint8_t* r, uint32_t stack, uint32_t state, uint8_t saved) {
-    dl_write32(r, 1, stack);
-    r[5] = (uint8_t)state;
+
+static void datsun_lada_restore(uint8_t* r, uint32_t stack, uint32_t state, uint8_t saved) {
+    datsun_lada_write32(r + 1, stack);
+    r[5] = state;
     r[6] = saved;
-    dl_shift_left(r, 1, 6, 0);
-    dl_shift_left(r, 1, 6, 0);
-}
-static bool dl_checksum(const uint8_t* f) {
-    uint8_t x = 0;
-    for(int i = 0; i < 10; i++) x ^= f[i];
-    return x == f[10];
-}
-static bool dl_learn(const uint8_t* frame, uint32_t* state_out) {
-    uint8_t r[DL_FRAME_BYTES];
-    memcpy(r, frame, DL_FRAME_BYTES);
-    dl_shift_right(r);
-    uint32_t state = (uint32_t)r[5] | ((uint32_t)(r[6] & 3) << 8) |
-                     ((uint32_t)((uint8_t)(r[6] << 2) & 0xF0) << 24);
-    uint32_t stack = dl_read32(r, 7);
-    r[6] = 0x46;
-    r[5] = 6;
-    dl_rounds(r, &stack, &state);
-    *state_out = state;
-    return stack == dl_read32(r, 1);
-}
-static uint16_t dl_counter_of(uint32_t state) {
-    return (uint16_t)((state & 0xFF) | ((state >> 2) & 0x3F00));
+    datsun_lada_shift_left(r, 1, 6, 0);
+    datsun_lada_shift_left(r, 1, 6, 0);
 }
 
-static uint8_t dl_build(const uint8_t* learned, uint32_t state, uint16_t counter, uint8_t selector,
-                        uint8_t* out) {
-    uint8_t r[DL_FRAME_BYTES];
-    memset(r, 0, sizeof(r));
-    for(int i = 7; i < DL_FRAME_BYTES; i++) r[i] = learned[i];
-    uint8_t code = DL_BUTTON_CODES[selector & 7];
-    uint8_t button = (uint8_t)((learned[6] & 0x0F) | code);
+static bool datsun_lada_checksum(const uint8_t* frame) {
+    uint8_t sum = 0;
+    for(size_t i = 0; i < 10; i++)
+        sum ^= frame[i];
+    return sum == frame[10];
+}
+
+static bool datsun_lada_learn(const uint8_t* frame, uint32_t* state) {
+    uint8_t r[11];
+    memcpy(r, frame, sizeof(r));
+    datsun_lada_shift_right(r);
+    *state = r[5] | ((uint32_t)(r[6] & 3U) << 8) | ((uint32_t)((r[6] << 2) & 0xF0U) << 24);
+    uint32_t stack = datsun_lada_read32(r + 7);
+    r[6] = 0x46;
+    r[5] = 6;
+    datsun_lada_rounds(r, &stack, state);
+    return stack == datsun_lada_read32(r + 1);
+}
+
+static uint8_t datsun_lada_button_code(uint8_t selector) {
+    static const uint8_t codes[] = {0x40, 0x80, 0x20, 0x20, 0x72, 0x6A, 0x5A, 0x32};
+    return codes[selector & 7U];
+}
+
+static void datsun_lada_build(
+    const uint8_t* learned,
+    uint32_t state,
+    uint16_t counter,
+    uint8_t selector,
+    uint8_t* air,
+    uint8_t* tail_seed) {
+    uint8_t r[11] = {0};
+    memcpy(r + 7, learned + 7, 4);
+    uint8_t code = datsun_lada_button_code(selector);
+    uint8_t button = (learned[6] & 0x0FU) | code;
     r[6] = button;
-    state = (state & 0x00FF0000U) | (uint32_t)(counter & 0xFF) |
-            (((uint32_t)((counter >> 6) & 0xFC) | (uint32_t)((learned[6] >> 2) & 3)) << 8) |
-            ((((state >> 24) & 0x0F) | (uint32_t)code) << 24);
-    dl_shift_right(r);
+    state = (state & 0x00FF0000U) | (counter & 0xFFU) |
+            ((uint32_t)(((counter >> 6) & 0xFCU) | ((learned[6] >> 2) & 3U)) << 8) |
+            ((uint32_t)(((state >> 24) & 0x0FU) | code) << 24);
+    datsun_lada_shift_right(r);
     uint8_t saved = r[6];
-    uint32_t stack = dl_read32(r, 7);
+    uint32_t stack = datsun_lada_read32(r + 7);
     r[6] = 0x46;
     r[5] = 6;
-    dl_rounds(r, &stack, &state);
-    dl_restore(r, stack, state, saved);
-    if(stack == dl_read32(r, 1)) dl_restore(r, stack, state, saved);
-    for(int i = 7; i < DL_FRAME_BYTES; i++) r[i] = learned[i];
+    datsun_lada_rounds(r, &stack, &state);
+    datsun_lada_restore(r, stack, state, saved);
+    if(stack == datsun_lada_read32(r + 1)) datsun_lada_restore(r, stack, state, saved);
+    memcpy(r + 7, learned + 7, 4);
     r[6] = button;
-    r[1] = (uint8_t)((r[1] & 0xFE) | 2);
-    uint8_t x = 0;
-    for(int i = 1; i < DL_FRAME_BYTES; i++) x ^= r[i];
-    r[0] = x;
-    memcpy(out, r, DL_FRAME_BYTES);
-    return (uint8_t)state;
+    r[1] = (r[1] & 0xFEU) | 2U;
+    r[0] = 0;
+    for(size_t i = 1; i < 11; i++)
+        r[0] ^= r[i];
+    memcpy(air, r, 11);
+    *tail_seed = state;
 }
 
-static void dl_emit(struct SubGhzProtocolEncoderDatsunLada* instance, bool level, uint32_t dur) {
-    size_t* idx = &instance->encoder.size_upload;
-    if(*idx > 0) {
-        LevelDuration* last = &instance->encoder.upload[*idx - 1];
-        if(level_duration_get_level(*last) == level) {
-            *last = level_duration_make(level, level_duration_get_duration(*last) + dur);
-            return;
-        }
-    }
-    if(*idx < DL_UPLOAD_CAPACITY) instance->encoder.upload[(*idx)++] = level_duration_make(level, dur);
+static uint16_t datsun_lada_counter(uint32_t state) {
+    return (state & 0xFFU) | ((state >> 2) & 0x3F00U);
 }
 
-static void dl_tx_preamble(struct SubGhzProtocolEncoderDatsunLada* instance, int toggles) {
-    dl_emit(instance, false, 2000);
-    for(int i = 0; i < toggles; i++) dl_emit(instance, (i & 1) == 0, DL_TE_SHORT);
-    dl_emit(instance, false, DL_TE_LONG);
-    dl_emit(instance, true, DL_TE_SHORT);
+static SubGhzProtocolStatus
+    datsun_lada_read(FlipperFormat* ff, SubGhzBlockGeneric* generic, uint8_t* raw) {
+    FuriString* name = furi_string_alloc();
+    flipper_format_rewind(ff);
+    bool match = flipper_format_read_string(ff, "Protocol", name) &&
+                 furi_string_equal_str(name, SUBGHZ_PROTOCOL_DATSUN_LADA_NAME);
+    furi_string_free(name);
+    if(!match) return SubGhzProtocolStatusErrorParserOthers;
+    SubGhzProtocolStatus status =
+        subghz_block_generic_deserialize_check_count_bit(generic, ff, DATSUN_LADA_BITS);
+    if(status != SubGhzProtocolStatusOk) return status;
+    if(generic->data_count_bit != DATSUN_LADA_BITS) return SubGhzProtocolStatusErrorValueBitCount;
+    flipper_format_rewind(ff);
+    if(!flipper_format_read_hex(ff, "Raw", raw, DATSUN_LADA_FRAME_BYTES) ||
+       !datsun_lada_checksum(raw))
+        return SubGhzProtocolStatusErrorParserOthers;
+    return SubGhzProtocolStatusOk;
 }
-static void dl_tx_window(struct SubGhzProtocolEncoderDatsunLada* instance, const uint8_t* frame,
-                         int bytes) {
-    for(int i = 0; i < bytes * 8; i++) {
-        uint8_t b = frame[bytes - 1 - (i >> 3)];
-        bool value = ((b >> (7 - (i & 7))) & 1) != 0;
-        dl_emit(instance, !value, DL_TE_SHORT);
-        dl_emit(instance, value, DL_TE_SHORT);
+
+static bool datsun_lada_checkpoint(
+    FlipperFormat* ff,
+    const uint8_t* raw,
+    uint8_t* checkpoint,
+    uint32_t* state,
+    uint32_t* counter) {
+    flipper_format_rewind(ff);
+    if(!flipper_format_read_hex(ff, "Learned", checkpoint, DATSUN_LADA_FRAME_BYTES) ||
+       memcmp(raw + 7, checkpoint + 7, 4) != 0 || !datsun_lada_checksum(checkpoint) ||
+       !datsun_lada_learn(checkpoint, state))
+        return false;
+    flipper_format_rewind(ff);
+    if(!flipper_format_read_uint32(ff, "Cnt", counter, 1) || *counter > DATSUN_LADA_COUNTER_MASK)
+        return false;
+    uint8_t rebuilt[DATSUN_LADA_FRAME_BYTES];
+    uint8_t seed;
+    for(uint8_t selector = 0; selector < 8; selector++) {
+        datsun_lada_build(checkpoint, *state, *counter, selector, rebuilt, &seed);
+        if(memcmp(raw, rebuilt, sizeof(rebuilt)) == 0) return true;
     }
+    return false;
 }
-static void dl_transmit(struct SubGhzProtocolEncoderDatsunLada* instance, const uint8_t* air,
-                        uint8_t tail_seed, uint8_t selector) {
-    instance->encoder.size_upload = 0;
-    dl_emit(instance, true, 200);
-    for(int f = 0; f < 2; f++) {
-        dl_tx_preamble(instance, 125);
-        dl_tx_window(instance, air, DL_FRAME_BYTES);
-        dl_emit(instance, true, 4000);
-    }
-    int limit = (selector == 3) ? 128 : 16;
-    for(int step = 0; step < limit; step += 4) {
-        uint8_t t2 = (uint8_t)(((air[6] >> 2) & 3) + step);
-        uint8_t t1 = tail_seed;
-        uint8_t t0 = (uint8_t)(t1 ^ t2);
-        uint8_t tail[3] = {t0, t1, t2};
-        dl_tx_preamble(instance, 29);
-        dl_tx_window(instance, tail, 3);
-        dl_emit(instance, true, 36000);
+
+static void
+    datsun_lada_emit(SubGhzProtocolEncoderDatsunLada* instance, bool level, uint32_t duration) {
+    size_t size = instance->encoder.size_upload;
+    LevelDuration* upload = instance->encoder.upload;
+    if(size && level_duration_get_level(upload[size - 1]) == level) {
+        upload[size - 1] =
+            level_duration_make(level, duration + level_duration_get_duration(upload[size - 1]));
+    } else if(size < DATSUN_LADA_UPLOAD_CAPACITY) {
+        upload[size] = level_duration_make(level, duration);
+        instance->encoder.size_upload++;
+    } else {
+        instance->overflow = true;
     }
 }
 
-void subghz_protocol_encoder_common_free(void* context) {
-    furi_assert(context);
-    SubGhzProtocolEncoderCommon* instance = context;
-    free(instance->encoder.upload);
-    free(instance);
+static void datsun_lada_preamble(SubGhzProtocolEncoderDatsunLada* instance, size_t toggles) {
+    datsun_lada_emit(instance, false, 2000);
+    for(size_t i = 0; i < toggles; i++)
+        datsun_lada_emit(instance, !(i & 1U), subghz_protocol_datsun_lada_const.te_short);
+    datsun_lada_emit(instance, false, subghz_protocol_datsun_lada_const.te_long);
+    datsun_lada_emit(instance, true, subghz_protocol_datsun_lada_const.te_short);
 }
-void subghz_protocol_encoder_common_stop(void* context) {
-    SubGhzProtocolEncoderCommon* instance = context;
-    instance->encoder.is_running = false;
+
+static void datsun_lada_window(
+    SubGhzProtocolEncoderDatsunLada* instance,
+    const uint8_t* frame,
+    size_t bytes) {
+    for(size_t i = 0; i < bytes * 8; i++) {
+        bool value = datsun_lada_bit(frame[bytes - 1 - (i >> 3)], 7 - (i & 7));
+        datsun_lada_emit(instance, !value, subghz_protocol_datsun_lada_const.te_short);
+        datsun_lada_emit(instance, value, subghz_protocol_datsun_lada_const.te_short);
+    }
 }
-LevelDuration subghz_protocol_encoder_common_yield(void* context) {
-    SubGhzProtocolEncoderCommon* instance = context;
-    if(instance->encoder.repeat == 0 || !instance->encoder.is_running) {
-        instance->encoder.is_running = false;
-        return level_duration_reset();
+
+static void datsun_lada_transmit(
+    SubGhzProtocolEncoderDatsunLada* instance,
+    const uint8_t* air,
+    uint8_t tail_seed,
+    uint8_t selector) {
+    datsun_lada_emit(instance, true, 200);
+    for(size_t i = 0; i < 2; i++) {
+        datsun_lada_preamble(instance, 125);
+        datsun_lada_window(instance, air, 11);
+        datsun_lada_emit(instance, true, 4000);
     }
-    LevelDuration ret = instance->encoder.upload[instance->encoder.front];
-    if(++instance->encoder.front == instance->encoder.size_upload) {
-        if(!subghz_block_generic_global.endless_tx) instance->encoder.repeat--;
-        instance->encoder.front = 0;
+    size_t limit = selector == 3 ? 128 : 16;
+    for(size_t step = 0; step < limit; step += 4) {
+        uint8_t tail[3];
+        tail[2] = ((air[6] >> 2) & 3U) + step;
+        tail[1] = tail_seed;
+        tail[0] = tail[1] ^ tail[2];
+        datsun_lada_preamble(instance, 29);
+        datsun_lada_window(instance, tail, 3);
+        datsun_lada_emit(instance, true, 36000);
     }
-    return ret;
 }
 
 void* subghz_protocol_encoder_datsun_lada_alloc(SubGhzEnvironment* environment) {
     UNUSED(environment);
-    struct SubGhzProtocolEncoderDatsunLada* instance =
-        malloc(sizeof(struct SubGhzProtocolEncoderDatsunLada));
+    SubGhzProtocolEncoderDatsunLada* instance = calloc(1, sizeof(*instance));
+    furi_check(instance);
     instance->base.protocol = &subghz_protocol_datsun_lada;
-    instance->generic.protocol_name = instance->base.protocol->name;
-    instance->encoder.repeat = 1;
-    instance->encoder.size_upload = 0;
-    instance->encoder.upload = malloc(DL_UPLOAD_CAPACITY * sizeof(LevelDuration));
-    instance->encoder.is_running = false;
-    instance->encoder.front = 0;
+    instance->generic.protocol_name = SUBGHZ_PROTOCOL_DATSUN_LADA_NAME;
+    instance->encoder.upload = malloc(DATSUN_LADA_UPLOAD_CAPACITY * sizeof(LevelDuration));
+    furi_check(instance->encoder.upload);
     return instance;
 }
 
-static int dl_selector_from_custom(uint8_t custom) {
-    switch(custom) {
-    case 1:
-        return 0;
-    case 2:
-        return 1;
-    case 3:
-        return 3;
-    case 4:
-        return 5;
-    default:
-        return -1;
-    }
-}
-static int dl_selector_from_code(uint8_t code) {
-    switch(code) {
-    case 0x40:
-        return 0;
-    case 0x80:
-        return 1;
-    case 0x20:
-        return 3;
-    case 0x60:
-        return 5;
-    default:
-        return -1;
-    }
+void subghz_protocol_encoder_datsun_lada_free(void* context) {
+    furi_check(context);
+    SubGhzProtocolEncoderDatsunLada* instance = context;
+    free(instance->encoder.upload);
+    free(instance);
 }
 
-SubGhzProtocolStatus subghz_protocol_encoder_datsun_lada_deserialize(void* context,
-                                                                     FlipperFormat* flipper_format) {
-    furi_assert(context);
-    struct SubGhzProtocolEncoderDatsunLada* instance = context;
-    SubGhzProtocolStatus ret = SubGhzProtocolStatusError;
-    do {
-        ret = subghz_block_generic_deserialize(&instance->generic, flipper_format);
-        if(ret != SubGhzProtocolStatusOk) break;
+void subghz_protocol_encoder_datsun_lada_stop(void* context) {
+    furi_check(context);
+    SubGhzProtocolEncoderDatsunLada* instance = context;
+    instance->encoder.is_running = false;
+    instance->encoder.front = 0;
+}
 
-        flipper_format_rewind(flipper_format);
-        if(!flipper_format_read_hex(flipper_format, "Frame", instance->raw, DL_FRAME_BYTES)) {
-            ret = SubGhzProtocolStatusErrorParserOthers;
-            break;
-        }
-        if(!dl_checksum(instance->raw)) {
-            ret = SubGhzProtocolStatusErrorParserOthers;
-            break;
-        }
-        uint32_t state = 0;
-        if(!dl_learn(instance->raw, &state)) {
-
-            ret = SubGhzProtocolStatusErrorParserOthers;
-            break;
-        }
-
-        uint8_t captured_code = (uint8_t)(instance->raw[6] & 0xF0);
-        uint8_t original_custom =
-            (captured_code == 0x40) ?
-                1 :
-                (captured_code == 0x80) ? 2 : (captured_code == 0x20) ? 3 : (captured_code == 0x60) ? 4 : 1;
-        if(subghz_custom_btn_get_original() == 0) subghz_custom_btn_set_original(original_custom);
-        subghz_custom_btn_set_max(4);
-
-        uint8_t sel_custom;
-        if(subghz_custom_btn_get() == SUBGHZ_CUSTOM_BTN_OK)
-            sel_custom = subghz_custom_btn_get_original();
-        else
-            sel_custom = subghz_custom_btn_get();
-
-        int selector = dl_selector_from_custom(sel_custom);
-        if(selector < 0) selector = dl_selector_from_code(captured_code);
-        if(selector < 0) {
-            ret = SubGhzProtocolStatusErrorParserOthers;
-            break;
-        }
-
-        uint16_t base = instance->generic.cnt ? (uint16_t)(instance->generic.cnt & DL_COUNTER_MASK) :
-                                                dl_counter_of(state);
-        uint16_t counter = (uint16_t)((base + 1) & DL_COUNTER_MASK);
-
-        uint8_t air[DL_FRAME_BYTES];
-        uint8_t tail_seed = dl_build(instance->raw, state, counter, (uint8_t)selector, air);
-        dl_transmit(instance, air, tail_seed, (uint8_t)selector);
-
-        instance->generic.btn = (uint8_t)(air[6] & 0xF0);
-        instance->generic.cnt = counter;
+LevelDuration subghz_protocol_encoder_datsun_lada_yield(void* context) {
+    furi_check(context);
+    SubGhzProtocolEncoderDatsunLada* instance = context;
+    if(!instance->encoder.is_running || !instance->encoder.repeat) {
+        instance->encoder.is_running = false;
+        return level_duration_reset();
+    }
+    LevelDuration value = instance->encoder.upload[instance->encoder.front++];
+    if(instance->encoder.front == instance->encoder.size_upload) {
         instance->encoder.front = 0;
-        instance->encoder.is_running = true;
-        ret = SubGhzProtocolStatusOk;
-    } while(false);
-    return ret;
+        if(!subghz_block_generic_global.endless_tx) instance->encoder.repeat--;
+    }
+    return value;
+}
+
+SubGhzProtocolStatus
+    subghz_protocol_encoder_datsun_lada_deserialize(void* context, FlipperFormat* flipper_format) {
+    furi_check(context);
+    SubGhzProtocolEncoderDatsunLada* instance = context;
+    subghz_protocol_encoder_datsun_lada_stop(instance);
+    SubGhzProtocolStatus status =
+        datsun_lada_read(flipper_format, &instance->generic, instance->raw);
+    if(status != SubGhzProtocolStatusOk) return status;
+    uint32_t state;
+    uint8_t learned[11];
+    uint32_t counter;
+    if(!datsun_lada_checkpoint(flipper_format, instance->raw, learned, &state, &counter)) {
+        memcpy(learned, instance->raw, sizeof(learned));
+        if(!datsun_lada_learn(learned, &state)) return SubGhzProtocolStatusErrorParserOthers;
+        counter = datsun_lada_counter(state);
+    }
+    uint8_t button = instance->raw[6] & 0xF0U;
+    subghz_custom_btn_set_original_if_unset(button);
+    switch(subghz_custom_btn_get()) {
+    case SUBGHZ_CUSTOM_BTN_UP:
+        button = 0x40;
+        break;
+    case SUBGHZ_CUSTOM_BTN_DOWN:
+        button = 0x20;
+        break;
+    case SUBGHZ_CUSTOM_BTN_LEFT:
+        button = 0x6A;
+        break;
+    case SUBGHZ_CUSTOM_BTN_RIGHT:
+        button = 0x80;
+        break;
+    default:
+        button = subghz_custom_btn_get_original();
+        break;
+    }
+    subghz_block_generic_global_button_override_get(&button);
+
+    uint8_t selector;
+    switch(button) {
+    case 0x40:
+        selector = 0;
+        break;
+    case 0x80:
+        selector = 1;
+        break;
+    case 0x20:
+        selector = 3;
+        break;
+    case 0x72:
+        selector = 4;
+        break;
+    case 0x6A:
+        selector = 5;
+        break;
+    case 0x5A:
+        selector = 6;
+        break;
+    case 0x32:
+        selector = 7;
+        break;
+    default:
+        return SubGhzProtocolStatusErrorParserOthers;
+    }
+
+    uint32_t saved_selector = selector;
+    flipper_format_rewind(flipper_format);
+    if(flipper_format_read_uint32(flipper_format, "Selector", &saved_selector, 1) &&
+       saved_selector < 8 &&
+       datsun_lada_button_code(saved_selector) == datsun_lada_button_code(selector))
+        selector = saved_selector;
+    if(!subghz_block_generic_global_counter_override_get(&counter))
+        counter += furi_hal_subghz_get_rolling_counter_mult();
+    counter &= DATSUN_LADA_COUNTER_MASK;
+    uint8_t air[11];
+    uint8_t seed;
+    datsun_lada_build(learned, state, counter, selector, air, &seed);
+    instance->encoder.size_upload = 0;
+    instance->overflow = false;
+    datsun_lada_transmit(instance, air, seed, selector);
+    if(instance->overflow) return SubGhzProtocolStatusErrorEncoderGetUpload;
+    uint32_t repeat = 1;
+    flipper_format_rewind(flipper_format);
+    flipper_format_read_uint32(flipper_format, "Repeat", &repeat, 1);
+    instance->encoder.repeat = repeat;
+    flipper_format_rewind(flipper_format);
+    if(!flipper_format_insert_or_update_hex(flipper_format, "Raw", air, sizeof(air)) ||
+       !flipper_format_insert_or_update_hex(flipper_format, "Learned", learned, sizeof(learned)))
+        return SubGhzProtocolStatusErrorParserOthers;
+    uint8_t key[8];
+    for(size_t i = 0; i < sizeof(key); i++)
+        key[i] = air[10 - i];
+    uint32_t saved_button = button;
+    if(!flipper_format_insert_or_update_hex(flipper_format, "Key", key, sizeof(key)) ||
+       !flipper_format_insert_or_update_uint32(flipper_format, "Btn", &saved_button, 1) ||
+       !flipper_format_insert_or_update_uint32(flipper_format, "Cnt", &counter, 1))
+        return SubGhzProtocolStatusErrorParserOthers;
+    subghz_block_generic_global.current_cnt = counter;
+    subghz_block_generic_global.current_btn = button;
+    instance->encoder.is_running = true;
+    return SubGhzProtocolStatusOk;
 }
 
 static const SubGhzProtocolEncoder enc_datsun_lada_vt = {
     .alloc = subghz_protocol_encoder_datsun_lada_alloc,
-    .free = subghz_protocol_encoder_common_free,
+    .free = subghz_protocol_encoder_datsun_lada_free,
     .deserialize = subghz_protocol_encoder_datsun_lada_deserialize,
-    .stop = subghz_protocol_encoder_common_stop,
-    .yield = subghz_protocol_encoder_common_yield,
+    .stop = subghz_protocol_encoder_datsun_lada_stop,
+    .yield = subghz_protocol_encoder_datsun_lada_yield,
 };
 
 const SubGhzProtocol subghz_protocol_datsun_lada = {
     .name = SUBGHZ_PROTOCOL_DATSUN_LADA_NAME,
     .type = SubGhzProtocolTypeDynamic,
     .flag = SubGhzProtocolFlag_433 | SubGhzProtocolFlag_FM | SubGhzProtocolFlag_Decodable |
-            SubGhzProtocolFlag_Load | SubGhzProtocolFlag_Save | SubGhzProtocolFlag_Send,
+            SubGhzProtocolFlag_Save | SubGhzProtocolFlag_Load | SubGhzProtocolFlag_Send,
     .decoder = NULL,
     .encoder = &enc_datsun_lada_vt,
 };
 
 static const SubGhzEncodePluginEntry enc_datsun_lada_entry = {
-    .name = SUBGHZ_PROTOCOL_DATSUN_LADA_NAME,
-    .encoder = &enc_datsun_lada_vt};
+    .name = SUBGHZ_PROTOCOL_DATSUN_LADA_NAME, .encoder = &enc_datsun_lada_vt};
 static const FlipperAppPluginDescriptor enc_datsun_lada_descriptor = {
     .appid = SUBGHZ_ENCODE_PLUGIN_APP_ID,
     .ep_api_version = SUBGHZ_ENCODE_PLUGIN_API_VERSION,

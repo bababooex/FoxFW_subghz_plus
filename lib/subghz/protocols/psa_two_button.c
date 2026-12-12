@@ -2,6 +2,7 @@
 #include "../blocks/decoder.h"
 #include "../blocks/generic.h"
 #include "../blocks/math.h"
+#include "decode_plugin.h"
 #include <lib/toolbox/manchester_decoder.h>
 
 #include <furi.h>
@@ -52,8 +53,6 @@ struct SubGhzProtocolDecoderPsaTwoButton {
     uint8_t frame[PSA_TWO_BUTTON_BYTES];
     uint8_t count;
 };
-
-static const char* const psa_two_button_names[2] = {"Unlock", "Lock"};
 
 const SubGhzProtocolDecoder subghz_protocol_psa_two_button_decoder = {
     .alloc = subghz_protocol_decoder_psa_two_button_alloc,
@@ -203,18 +202,12 @@ SubGhzProtocolStatus subghz_protocol_decoder_psa_two_button_deserialize(
 void subghz_protocol_decoder_psa_two_button_get_string(void* context, FuriString* output) {
     furi_check(context);
     SubGhzProtocolDecoderPsaTwoButton* instance = context;
-    uint8_t btn = instance->generic.btn;
-    const char* name = (btn == 0xC) ? psa_two_button_names[0] :
-                       (btn == 0x3) ? psa_two_button_names[1] :
-                                      "?";
-    furi_string_cat_printf(
-        output,
-        "%s 76bit\r\n"
-        "Btn:%01X %s\r\n"
-        "Code:%016llX\r\n"
-        "Rolling - cipher unknown\r\n",
-        instance->generic.protocol_name,
-        btn,
-        name,
-        (unsigned long long)instance->generic.data);
+    const SubGhzDecodeInput input = {
+        .decoder = context,
+        .generic = &instance->generic,
+        .extra = NULL,
+        .extra_count = 0,
+        .aux = NULL,
+    };
+    subghz_decode_plugin_get_string(instance->generic.protocol_name, &input, output);
 }

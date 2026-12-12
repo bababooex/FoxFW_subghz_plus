@@ -3,6 +3,7 @@
 #include "../blocks/decoder.h"
 #include "../blocks/generic.h"
 #include "../blocks/math.h"
+#include "decode_plugin.h"
 
 #include <furi.h>
 #include <stdlib.h>
@@ -251,17 +252,12 @@ SubGhzProtocolStatus
 void subghz_protocol_decoder_mazda_v3_get_string(void* context, FuriString* output) {
     furi_check(context);
     SubGhzProtocolDecoderMazdaV3* instance = context;
-    furi_string_cat_printf(
-        output,
-        "%s\r\n"
-        "(EXPERIMENTAL / unverified)\r\n"
-        "Hop:%08lX\r\n"
-        "Serial:%06lX Cnt:%02lX\r\n"
-        "Btn:%01X Checksum: %s\r\n",
-        instance->generic.protocol_name,
-        (unsigned long)instance->generic.data,
-        (unsigned long)instance->generic.serial,
-        (unsigned long)instance->generic.cnt,
-        instance->generic.btn,
-        instance->valid ? "OK" : "FAIL");
+    const SubGhzDecodeInput input = {
+        .decoder = context,
+        .generic = &instance->generic,
+        .extra = NULL,
+        .extra_count = 0,
+        .aux = NULL,
+    };
+    subghz_decode_plugin_get_string(instance->generic.protocol_name, &input, output);
 }

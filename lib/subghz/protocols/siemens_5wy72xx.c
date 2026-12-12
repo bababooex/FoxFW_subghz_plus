@@ -2,6 +2,7 @@
 #include "../blocks/decoder.h"
 #include "../blocks/generic.h"
 #include "../blocks/math.h"
+#include "decode_plugin.h"
 #include <lib/toolbox/manchester_decoder.h>
 
 #include <furi.h>
@@ -61,9 +62,6 @@ struct SubGhzProtocolDecoderSiemens5wy72xx {
     uint8_t bit_count;
     uint8_t encrypted[4]; /* the undecrypted 32-bit payload, for display only */
 };
-
-static const char* const siemens_5wy72xx_buttons[6] = {
-    "Lock", "Unlock", "Trunk", "Panic", "Left Door", "Right Door"};
 
 const SubGhzProtocolDecoder subghz_protocol_siemens_5wy72xx_decoder = {
     .alloc = subghz_protocol_decoder_siemens_5wy72xx_alloc,
@@ -239,32 +237,6 @@ SubGhzProtocolStatus subghz_protocol_decoder_siemens_5wy72xx_deserialize(
 void subghz_protocol_decoder_siemens_5wy72xx_get_string(void* context, FuriString* output) {
     furi_check(context);
     SubGhzProtocolDecoderSiemens5wy72xx* instance = context;
-    FuriString* btn_str = furi_string_alloc();
-    uint8_t btn = instance->generic.btn;
-    furi_string_cat_str(btn_str, "[");
-    bool first = true;
-    for(int i = 0; i < 6; i++) {
-        if(btn & (1u << i)) {
-            if(!first) furi_string_cat_str(btn_str, "; ");
-            furi_string_cat_str(btn_str, siemens_5wy72xx_buttons[i]);
-            first = false;
-        }
-    }
-    furi_string_cat_str(btn_str, "]");
-    furi_string_cat_printf(
-        output,
-        "%s 96bit\r\n"
-        "Id:%08lX Btn:%02X %s\r\n"
-        "Cnt:%04lX\r\n"
-        "Enc:%02X%02X%02X%02X (not decrypted)\r\n",
-        instance->generic.protocol_name,
-        (unsigned long)instance->generic.serial,
-        instance->generic.btn,
-        furi_string_get_cstr(btn_str),
-        (unsigned long)instance->generic.cnt,
-        instance->encrypted[0],
-        instance->encrypted[1],
-        instance->encrypted[2],
-        instance->encrypted[3]);
-    furi_string_free(btn_str);
+    const SubGhzDecodeInput input = {.decoder = context, .generic = &instance->generic};
+    subghz_decode_plugin_get_string(instance->generic.protocol_name, &input, output);
 }

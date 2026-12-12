@@ -1,14 +1,19 @@
 #include "belkorn.h"
+
 #include "../blocks/const.h"
+#include "../blocks/custom_btn_i.h"
 #include "../blocks/decoder.h"
-#include "../blocks/encoder.h"
 #include "../blocks/generic.h"
 #include "../blocks/math.h"
-#include "common.h"
-#include "decode_plugin.h"
 #include "../encode_plugin.h"
+#include "decode_plugin.h"
+#include "common.h"
 
-#include "../blocks/custom_btn_i.h"
+// BelKorn: ported from Doctor firmware (thedoctorz/doctor-firmware, branch dev,
+// lib/subghz/protocols/belkorn.c), 2026-12-12. OOK, te_short=481/te_long=962, 118-bit frame
+// (64 bits in data, 54 bits in data_2), sync nibble 0x801 at the top. Decoder+get_string stay
+// in core; the real TX logic (counter/jitter math + upload building) is externalized to
+// "enc_belkorn" (see applications/main/subghz/protocols_ext/enc_belkorn.c).
 
 #define TAG "BelKorn"
 
@@ -23,22 +28,24 @@ static const SubGhzBlockConst subghz_protocol_belkorn_const = {
 #define BELKORN_SYNC    0x801ULL
 
 #define BELKORN_L24_MASK   0xFFFFFFUL
-#define BELKORN_STEP_A     0x810UL
-#define BELKORN_STEP_B     0x1028UL
-#define BELKORN_WRAP_A     0x1C282CUL
-#define BELKORN_WRAP_B     0x80800UL
-#define BELKORN_B3_STEP_A  0x10
-#define BELKORN_B34_WRAP_B 0x108
-#define BELKORN_B6_BIAS    0xBA
-#define BELKORN_B4_BASE    0x5A
-#define BELKORN_L24_AB     0x0748CCUL
-#define BELKORN_B3_AB      0x30
+#define BELKORN_STEP_A     0x810UL /* L24 per counter pair, format A */
+#define BELKORN_STEP_B     0x1028UL /* L24 per counter pair, format B */
+#define BELKORN_WRAP_A     0x1C282CUL /* L24 per counter byte wrap, format A */
+#define BELKORN_WRAP_B     0x80800UL /* L24 per b6 wrap, format B */
+#define BELKORN_B3_STEP_A  0x10 /* b3 per counter pair, format A */
+#define BELKORN_B34_WRAP_B 0x108 /* (b3,b4) as 16 bit LE per b6 wrap, format B */
+#define BELKORN_B6_BIAS    0xBA /* format B: b6 = counter low byte + bias */
+#define BELKORN_B4_BASE    0x5A /* format B: b4 at counter 0, protocol wide */
+#define BELKORN_L24_AB     0x0748CCUL /* L24 at counter 0: format B minus format A */
+#define BELKORN_B3_AB      0x30 /* b3 at counter 0: format A minus format B */
+#define BELKORN_L24_ORIGIN 0x0000E0UL /* low byte of L24 at counter 0, protocol wide */
 
 typedef enum {
     BelKornDecoderStepReset = 0,
     BelKornDecoderStepData,
 } BelKornDecoderStep;
 
+/** Per-remote constants: the serial's top nibble and the two format A fields at counter 0. */
 typedef struct {
     uint8_t serial_hi;
     uint32_t l24;
@@ -79,16 +86,23 @@ const SubGhzProtocol subghz_protocol_belkorn = {
     .encoder = &subghz_protocol_belkorn_encoder_ext.vtable,
 };
 
+/* The 118 frame bits are stored MSB first, bits 0..63 in data and 64..117 in data_2. */
 static uint32_t belkorn_get(uint64_t data, uint64_t data_2, uint8_t pos, uint8_t len) {
     const uint64_t mask = ((uint64_t)1 << len) - 1;
     return (pos + len <= 64) ? (uint32_t)((data >> (64 - pos - len)) & mask) :
                                (uint32_t)((data_2 >> (118 - pos - len)) & mask);
 }
 
+/* Format B's b6 is the counter low byte plus a bias, so it wraps once per lap plus once more
+ * inside the lap already in progress. */
 static uint16_t subghz_protocol_belkorn_b6_wraps(uint16_t n) {
     return (n >> 8) + (((n & 0xFF) > 0x45) ? 1 : 0);
 }
 
+/* Format B's L24 carries a periodic offset that is additive over the set bits of the counter
+ * high byte, each bit contributing a fixed pair of terms gated by one bit of the low byte.
+ * The rows for bits 0..2 are measured; bits 3..7 need a remote past 2048 presses and follow
+ * the same law. */
 static uint32_t subghz_protocol_belkorn_jitter(uint8_t lap, uint8_t c) {
     const uint16_t v = (uint16_t)((c >> 1) - 3);
     uint32_t jitter = (uint32_t)lap << 21;
@@ -106,6 +120,9 @@ static uint32_t subghz_protocol_belkorn_jitter(uint8_t lap, uint8_t c) {
     return jitter;
 }
 
+/* Reads the serial, press counter and button out of the stored frame, and solves back the
+ * per-remote origin the generator needs. An odd counter low byte means format B, whose origin
+ * differs from format A's by two fixed offsets. */
 static void subghz_protocol_belkorn_check_remote_controller(
     SubGhzBlockGeneric* instance,
     BelKornOrigin* origin) {
@@ -149,6 +166,11 @@ static void subghz_protocol_belkorn_check_remote_controller(
     subghz_custom_btn_set_max(3);
 }
 
+static bool subghz_protocol_belkorn_frame_valid(uint64_t data, uint64_t data_2) {
+    const uint8_t btn = data_2 & 0x3F;
+    return ((data >> 52) == BELKORN_SYNC) && (btn != 0) && ((btn & (btn - 1)) == 0);
+}
+
 void* subghz_protocol_decoder_belkorn_alloc(SubGhzEnvironment* environment) {
     UNUSED(environment);
     SubGhzProtocolDecoderBelKorn* instance = subghz_protocol_decoder_common_alloc(
@@ -157,17 +179,14 @@ void* subghz_protocol_decoder_belkorn_alloc(SubGhzEnvironment* environment) {
     return instance;
 }
 
+/* Both formats of one press carry the same press counter, so hashing the decoded fields keeps
+ * the pair as a single entry in the history instead of two. */
 uint8_t subghz_protocol_decoder_belkorn_get_hash_data(void* context) {
     furi_assert(context);
     SubGhzProtocolDecoderBelKorn* instance = context;
     BelKornOrigin origin;
     subghz_protocol_belkorn_check_remote_controller(&instance->generic, &origin);
     return subghz_protocol_decoder_common_get_hash_data_serial(context);
-}
-
-static bool subghz_protocol_belkorn_frame_valid(uint64_t data, uint64_t data_2) {
-    const uint8_t btn = data_2 & 0x3F;
-    return ((data >> 52) == BELKORN_SYNC) && (btn != 0) && ((btn & (btn - 1)) == 0);
 }
 
 void subghz_protocol_decoder_belkorn_feed(void* context, bool level, uint32_t duration) {
@@ -183,6 +202,7 @@ void subghz_protocol_decoder_belkorn_feed(void* context, bool level, uint32_t du
         }
         break;
     case BelKornDecoderStepData:
+        // Bits alternate mark and space, so a level out of turn means the frame was broken
         if(level != ((instance->decoder.decode_count_bit & 1) == 0)) {
             instance->decoder.parser_step = BelKornDecoderStepReset;
             break;
@@ -256,17 +276,6 @@ SubGhzProtocolStatus
 void subghz_protocol_decoder_belkorn_get_string(void* context, FuriString* output) {
     furi_assert(context);
     SubGhzProtocolDecoderBelKorn* instance = context;
-
-    BelKornOrigin origin;
-    subghz_protocol_belkorn_check_remote_controller(&instance->generic, &origin);
-
-    subghz_block_generic_global.cnt_is_available = true;
-    subghz_block_generic_global.cnt_length_bit = 16;
-    subghz_block_generic_global.current_cnt = instance->generic.cnt;
-
-    subghz_block_generic_global.btn_is_available = true;
-    subghz_block_generic_global.current_btn = instance->generic.btn;
-    subghz_block_generic_global.btn_length_bit = 6;
 
     const SubGhzDecodeInput input = {
         .decoder = context,

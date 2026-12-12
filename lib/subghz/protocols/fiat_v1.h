@@ -17,7 +17,7 @@
 typedef struct SubGhzProtocolDecoderFiatV1 SubGhzProtocolDecoderFiatV1;
 typedef struct SubGhzProtocolEncoderFiatV1 SubGhzProtocolEncoderFiatV1;
 
-extern const SubGhzProtocol subghz_protocol_fiat_v1;
+extern const SubGhzProtocol fiat_v1_protocol;
 
 void* subghz_protocol_decoder_fiat_v1_alloc(SubGhzEnvironment* environment);
 void subghz_protocol_decoder_fiat_v1_reset(void* context);
@@ -66,8 +66,9 @@ SubGhzProtocolStatus
 void subghz_protocol_encoder_fiat_v1_stop(void* context);
 LevelDuration subghz_protocol_encoder_fiat_v1_yield(void* context);
 
-#define FIAT_V1_KNOWN_KEY_COUNT 96U
-
+#define FIAT_V1_KNOWN_KEY_COUNT 95U
+// L1 = the first 8 high-confidence keys (fast full-epoch sweep). L2 = the remaining
+// manufacturer/factory keys [8,95), swept on OK or over the ESP32 companion.
 #define FIAT_V1_DEEP_SWEEP_KEY_COUNT 8U
 
 uint32_t subghz_protocol_fiat_v1_compute_auth(
@@ -86,3 +87,13 @@ bool subghz_protocol_fiat_v1_verify_key(
     uint32_t epoch);
 
 const uint8_t (*subghz_protocol_fiat_v1_get_known_keys(void))[6];
+
+// Hitag2 key byte-order conversion between the internal "cipher" representation (used
+// everywhere a key is computed/matched, e.g. recovery, verify, found_key) and the "disk"
+// representation written to/read from a .sub file's Hitag2 Key field - matching
+// doctor-firmware's convention (commit "fix fiat v1 hitag2 key") so key files are
+// interchangeable between the two firmwares. Every read/write of FIAT_V1_HITAG2_KEY_FIELD
+// must go through one of these; a key already in memory (recovered/verified) is always
+// in cipher form.
+void fiat_v1_hitag2_key_disk_to_cipher(const uint8_t disk[6], uint8_t cipher[6]);
+void fiat_v1_hitag2_key_cipher_to_disk(const uint8_t cipher[6], uint8_t disk[6]);

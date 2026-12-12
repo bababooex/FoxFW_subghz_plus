@@ -1,15 +1,8 @@
-
-
-#define subghz_protocol_encoder_common_free \
-    enc_subaru_liberty_gt__subghz_protocol_encoder_common_free
-#define subghz_protocol_encoder_common_stop \
-    enc_subaru_liberty_gt__subghz_protocol_encoder_common_stop
-#define subghz_protocol_encoder_common_yield \
-    enc_subaru_liberty_gt__subghz_protocol_encoder_common_yield
-#define subghz_protocol_encoder_subaru_liberty_gt_alloc \
-    enc_subaru_liberty_gt__alloc
-#define subghz_protocol_encoder_subaru_liberty_gt_deserialize \
-    enc_subaru_liberty_gt__deserialize
+#define subghz_protocol_encoder_common_free enc_subaru_liberty_gt__common_free
+#define subghz_protocol_encoder_common_stop enc_subaru_liberty_gt__common_stop
+#define subghz_protocol_encoder_common_yield enc_subaru_liberty_gt__common_yield
+#define subghz_protocol_encoder_subaru_liberty_gt_alloc enc_subaru_liberty_gt__alloc
+#define subghz_protocol_encoder_subaru_liberty_gt_deserialize enc_subaru_liberty_gt__deserialize
 #define subghz_protocol_subaru_liberty_gt enc_subaru_liberty_gt__subghz_protocol_subaru_liberty_gt
 
 #include <lib/subghz/encode_plugin.h>
@@ -23,7 +16,7 @@
 #include <lib/subghz/blocks/math.h>
 #include <lib/subghz/protocols/common.h>
 
-#define SLGT_TE_SHORT  700U
+#define SLGT_TE_SHORT   700U
 #define SLGT_FRAME_BITS 128U
 
 struct SubGhzProtocolEncoderSubaruLibertyGt {
@@ -46,7 +39,7 @@ static void subghz_protocol_encoder_subaru_liberty_gt_get_upload(
 
     for(int i = 0; i < (int)SLGT_FRAME_BITS; i++) {
         uint8_t bit = (i < 64) ? (uint8_t)((instance->data_hi >> (63 - i)) & 1U) :
-                                 (uint8_t)((instance->data_lo >> (63 - (i - 64))) & 1U);
+                                  (uint8_t)((instance->data_lo >> (63 - (i - 64))) & 1U);
 
         uint8_t h0 = bit ? 1u : 0u;
         uint8_t h1 = bit ? 0u : 1u;
@@ -128,7 +121,6 @@ SubGhzProtocolStatus subghz_protocol_encoder_subaru_liberty_gt_deserialize(
         uint8_t frame[16] = {0};
         flipper_format_rewind(flipper_format);
         if(!flipper_format_read_hex(flipper_format, "Frame", frame, 16)) {
-
             ret = SubGhzProtocolStatusErrorParserOthers;
             break;
         }
@@ -153,6 +145,9 @@ static const SubGhzProtocolEncoder enc_subaru_liberty_gt_vt = {
     .yield = subghz_protocol_encoder_common_yield,
 };
 
+/* Decoder-less local copy of the protocol object: mirrors core's
+ * subghz_protocol_subaru_liberty_gt but with .decoder = NULL, same convention
+ * as every other encoder plugin this session. */
 const SubGhzProtocol subghz_protocol_subaru_liberty_gt = {
     .name = SUBGHZ_PROTOCOL_SUBARU_LIBERTY_GT_NAME,
     .type = SubGhzProtocolTypeStatic,

@@ -9,10 +9,10 @@
 #include <lib/toolbox/manchester_decoder.h>
 #include <string.h>
 
-#define SLGT_TE_SHORT     700U
-#define SLGT_TE_LONG      1400U
-#define SLGT_TE_DELTA     100U
-#define SLGT_FRAME_BITS   128U
+#define SLGT_TE_SHORT      700U
+#define SLGT_TE_LONG       1400U
+#define SLGT_TE_DELTA      100U
+#define SLGT_FRAME_BITS    128U
 #define SLGT_PREAMBLE_BITS 9U
 
 static const SubGhzBlockConst subghz_protocol_subaru_liberty_gt_const = {
@@ -100,7 +100,6 @@ static void slgt_add_bit(SubGhzProtocolDecoderSubaruLibertyGt* instance, bool bi
 }
 
 static bool slgt_frame_ok(SubGhzProtocolDecoderSubaruLibertyGt* instance) {
-
     uint64_t top = instance->data_hi >> (64U - SLGT_PREAMBLE_BITS);
     uint64_t mask = (1ULL << SLGT_PREAMBLE_BITS) - 1U;
     if((top & mask) != mask) return false;
@@ -123,7 +122,6 @@ void subghz_protocol_decoder_subaru_liberty_gt_feed(void* context, bool level, u
     } else if(DURATION_DIFF(duration, te_long) < te_delta) {
         event = level ? ManchesterEventLongLow : ManchesterEventLongHigh;
     } else {
-
         slgt_accum_reset(instance);
         instance->decoder.te_last = duration;
         return;
@@ -139,8 +137,7 @@ void subghz_protocol_decoder_subaru_liberty_gt_feed(void* context, bool level, u
             if(slgt_frame_ok(instance)) {
                 instance->generic.data = instance->data_lo;
                 instance->generic.data_count_bit = SLGT_FRAME_BITS;
-                instance->generic.serial =
-                    (uint32_t)((instance->data_lo >> 16) & 0xFFFFFFFFULL);
+                instance->generic.serial = (uint32_t)((instance->data_lo >> 16) & 0xFFFFFFFFULL);
                 instance->generic.btn = 0;
                 instance->generic.cnt = 0;
                 if(instance->base.callback)
@@ -202,5 +199,5 @@ void subghz_protocol_decoder_subaru_liberty_gt_get_string(void* context, FuriStr
     const SubGhzDecodeInput input = {
         .generic = &instance->generic,
     };
-    subghz_decode_plugin_get_string("Subaru Liberty GT", &input, output);
+    subghz_decode_plugin_get_string(instance->generic.protocol_name, &input, output);
 }

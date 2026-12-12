@@ -1,6 +1,4 @@
 #include "hormann_bisecur.h"
-#include "decode_plugin.h"
-#include "../encode_plugin.h"
 
 #include <lib/flipper_format/flipper_format_i.h>
 #include <lib/toolbox/manchester_decoder.h>
@@ -9,6 +7,7 @@
 #include "../blocks/decoder.h"
 #include "../blocks/generic.h"
 #include "../blocks/math.h"
+#include "decode_plugin.h"
 
 #define TAG "SubGhzProtocolHormannBiSecur"
 
@@ -62,17 +61,14 @@ const SubGhzProtocolEncoder subghz_protocol_hormann_bisecur_encoder = {
     .yield = NULL,
 };
 
-static const SubGhzEncoderExternal subghz_protocol_hormann_bisecur_encoder_ext =
-    SUBGHZ_ENCODER_EXTERNAL("enc_recon_manchester");
-
 const SubGhzProtocol subghz_protocol_hormann_bisecur = {
     .name = SUBGHZ_PROTOCOL_HORMANN_BISECUR_NAME,
     .type = SubGhzProtocolTypeDynamic,
     .flag = SubGhzProtocolFlag_868 | SubGhzProtocolFlag_FM | SubGhzProtocolFlag_Decodable |
-            SubGhzProtocolFlag_Load | SubGhzProtocolFlag_Save | SubGhzProtocolFlag_Send,
+            SubGhzProtocolFlag_Load | SubGhzProtocolFlag_Save,
 
     .decoder = &subghz_protocol_hormann_bisecur_decoder,
-    .encoder = &subghz_protocol_hormann_bisecur_encoder_ext.vtable,
+    .encoder = &subghz_protocol_hormann_bisecur_encoder,
 };
 
 static const ManchesterState manchester_reset_state = ManchesterStateMid1;
@@ -131,34 +127,6 @@ static bool manchester_advance_alt(
 
     *next_state = new_state;
     return result;
-}
-
-static uint8_t
-    subghz_protocol_decoder_hormann_bisecur_crc(SubGhzProtocolDecoderHormannBiSecur* instance) {
-    furi_assert(instance);
-
-    switch(instance->type) {
-    case 0x50:
-        return ~(subghz_protocol_blocks_crc8(instance->data + 1, 20, 0x07, 0x00) ^ 0x55);
-    case 0x70:
-        return subghz_protocol_blocks_crc8le(instance->data, 21, 0x07, 0xFF);
-    }
-
-    FURI_LOG_E(TAG, "Unknown type 0x%02X", instance->type);
-
-    return 0;
-}
-
-static bool subghz_protocol_decoder_hormann_bisecur_check_crc(
-    SubGhzProtocolDecoderHormannBiSecur* instance) {
-    furi_assert(instance);
-
-    if(instance->type != 0x50 && instance->type != 0x70) {
-        FURI_LOG_W(TAG, "Unknown type 0x%02X", instance->type);
-        return false;
-    }
-
-    return subghz_protocol_decoder_hormann_bisecur_crc(instance) == instance->crc;
 }
 
 static void
@@ -371,12 +339,6 @@ SubGhzProtocolStatus subghz_protocol_decoder_hormann_bisecur_serialize(
             res = SubGhzProtocolStatusErrorParserKey;
             break;
         }
-
-        if(!flipper_format_write_hex(flipper_format, "Data", instance->data, key_length)) {
-            FURI_LOG_E(TAG, "Unable to write Data");
-            res = SubGhzProtocolStatusErrorParserOthers;
-            break;
-        }
     } while(false);
 
     return res;
@@ -422,13 +384,12 @@ SubGhzProtocolStatus subghz_protocol_decoder_hormann_bisecur_deserialize(
 void subghz_protocol_decoder_hormann_bisecur_get_string(void* context, FuriString* output) {
     furi_assert(context);
     SubGhzProtocolDecoderHormannBiSecur* instance = context;
-    bool valid_crc = subghz_protocol_decoder_hormann_bisecur_check_crc(instance);
-
-        uint64_t extra[] = {instance->crc, instance->type, (uint64_t)valid_crc};
     const SubGhzDecodeInput input = {
+        .decoder = context,
         .generic = &instance->generic,
-        .extra = extra,
-        .extra_count = 3,
+        .extra = NULL,
+        .extra_count = 0,
+        .aux = NULL,
     };
-    subghz_decode_plugin_get_string("Hormann BiSecur", &input, output);
+    subghz_decode_plugin_get_string(instance->generic.protocol_name, &input, output);
 }

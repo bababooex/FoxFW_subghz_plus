@@ -3,6 +3,7 @@
 #include "../blocks/decoder.h"
 #include "../blocks/generic.h"
 #include "../blocks/math.h"
+#include "decode_plugin.h"
 
 #include <furi.h>
 #include <stdlib.h>
@@ -254,17 +255,6 @@ SubGhzProtocolStatus subghz_protocol_decoder_santa_fe_alt_deserialize(
 void subghz_protocol_decoder_santa_fe_alt_get_string(void* context, FuriString* output) {
     furi_check(context);
     SubGhzProtocolDecoderSantaFeAlt* instance = context;
-    furi_string_cat_printf(
-        output,
-        "%s\r\n"
-        "(EXPERIMENTAL / unverified)\r\n"
-        "Rolling:%08lX\r\n"
-        "Serial:%06lX Cnt:%02lX\r\n"
-        "Btn:%02X Checksum: %s\r\n",
-        instance->generic.protocol_name,
-        (unsigned long)instance->generic.data,
-        (unsigned long)instance->generic.serial,
-        (unsigned long)instance->generic.cnt,
-        instance->generic.btn,
-        instance->valid ? "OK" : "FAIL");
+    const SubGhzDecodeInput input = {.decoder = context, .generic = &instance->generic};
+    subghz_decode_plugin_get_string(instance->generic.protocol_name, &input, output);
 }

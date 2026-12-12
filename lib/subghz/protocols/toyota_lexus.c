@@ -1,6 +1,8 @@
 #include "toyota_lexus.h"
 
 #include "common.h"
+#include "../encode_plugin.h"
+#include "decode_plugin.h"
 
 #include "../blocks/const.h"
 #include "../blocks/custom_btn_i.h"
@@ -17,10 +19,7 @@
 #define TOYOTA_COUNT_BIT         (TOYOTA_PAYLOAD_BYTES * 8U)
 #define TOYOTA_FRAME_BITS        (TOYOTA_FRAME_BYTES * 8U)
 #define TOYOTA_REPEAT_BYTES      3U
-#define TOYOTA_BURST_COUNT       10U
-#define TOYOTA_UPLOAD_MAX        4096U
 #define TOYOTA_PRESS_GAP_US      20000U
-#define TOYOTA_FOB_PHASE         3U
 #define TOYOTA_TICK_US           32U
 #define TOYOTA_SHORT_TICK_MIN    18U
 #define TOYOTA_SHORT_TICK_MAX    29U
@@ -62,17 +61,6 @@ typedef struct {
     uint8_t selector;
 } ToyotaBlock;
 
-typedef struct {
-    LevelDuration* samples;
-    size_t count;
-    size_t max;
-    bool level;
-    bool have_level;
-    uint8_t pause_count;
-    uint8_t phase;
-    bool carry_phase;
-} ToyotaUpload;
-
 struct SubGhzProtocolDecoderToyotaLexus {
     SubGhzProtocolDecoderBase base;
     SubGhzBlockDecoder decoder;
@@ -86,17 +74,6 @@ struct SubGhzProtocolDecoderToyotaLexus {
     bool have_reported;
 };
 SUBGHZ_ASSERT_DECODER_COMMON_LAYOUT(SubGhzProtocolDecoderToyotaLexus);
-
-struct SubGhzProtocolEncoderToyotaLexus {
-    SubGhzProtocolEncoderBase base;
-    SubGhzProtocolBlockEncoder encoder;
-    SubGhzBlockGeneric generic;
-
-    uint8_t key[TOYOTA_PAYLOAD_BYTES];
-    uint8_t copy[TOYOTA_PAYLOAD_BYTES];
-    uint8_t command;
-};
-SUBGHZ_ASSERT_ENCODER_GENERIC_LAYOUT(SubGhzProtocolEncoderToyotaLexus);
 
 static uint8_t toyota_selector(const uint8_t* block) {
     const uint8_t b7 = block[7];
@@ -230,114 +207,6 @@ static bool toyota_button_change_valid(uint8_t previous, uint8_t button) {
     return previous <= 3U && button >= 1U && button <= 3U;
 }
 
-static bool toyota_change_button(uint8_t* key, uint8_t* copy, uint8_t previous, uint8_t button) {
-    UNUSED(key);
-    UNUSED(copy);
-    return toyota_button_change_valid(previous, button);
-}
-
-static bool toyota_upload_add(ToyotaUpload* upload, bool level, uint32_t duration) {
-    if(duration == 0) {
-        upload->have_level = true;
-        upload->level = level;
-        return true;
-    }
-    if(upload->count > 0 &&
-       level_duration_get_level(upload->samples[upload->count - 1]) == level) {
-        const uint32_t sum =
-            level_duration_get_duration(upload->samples[upload->count - 1]) + duration;
-        upload->samples[upload->count - 1] = level_duration_make(level, sum);
-    } else {
-        if(upload->count >= upload->max) {
-            FURI_LOG_E(TAG, "Size upload exceeds allocated encoder buffer.");
-            return false;
-        }
-        upload->samples[upload->count] = level_duration_make(level, duration);
-        upload->count++;
-    }
-    upload->have_level = true;
-    upload->level = level;
-    return true;
-}
-
-static bool toyota_upload_high_low(ToyotaUpload* upload, uint32_t high_us, uint32_t low_us) {
-    return toyota_upload_add(upload, true, high_us) && toyota_upload_add(upload, false, low_us);
-}
-
-static bool toyota_upload_low_high(ToyotaUpload* upload, uint32_t high_us, uint32_t low_us) {
-    return toyota_upload_add(upload, false, low_us) && toyota_upload_add(upload, true, high_us);
-}
-
-static bool toyota_encode_payload(ToyotaUpload* upload, const uint8_t* payload, uint8_t framing) {
-    uint8_t flag = framing;
-    if(!upload->carry_phase) upload->phase = framing == 0U ? TOYOTA_FOB_PHASE : 0U;
-    uint8_t state = upload->phase;
-    const uint32_t long_us = subghz_protocol_toyota_lexus_const.te_long;
-    const uint32_t short_us = subghz_protocol_toyota_lexus_const.te_short;
-    for(uint8_t pass = 0; pass < TOYOTA_BURST_COUNT; pass++) {
-        if(flag == 1U) {
-            if(!toyota_upload_high_low(upload, long_us, short_us)) return false;
-            flag = 2U;
-        } else if(flag == 2U) {
-            if(!toyota_upload_high_low(upload, long_us, 0)) return false;
-            flag = 1U;
-        }
-        for(uint8_t index = 0; index < TOYOTA_PAYLOAD_BYTES; index++) {
-            const uint8_t byte = payload[index];
-            for(int bit = 7; bit >= 0; bit--) {
-                const bool one = ((byte >> bit) & 1U) != 0;
-                if(state == 1U) state = 3U;
-                if(state == 0U) {
-                    if(one) {
-                        if(!toyota_upload_high_low(upload, long_us, 0)) return false;
-                        state = 1U;
-                    } else {
-                        if(!toyota_upload_high_low(upload, short_us, short_us)) return false;
-                    }
-                }
-                if(state == 3U) {
-                    if(one) {
-                        if(!toyota_upload_low_high(upload, 0, long_us)) return false;
-                        state = 0U;
-                    } else {
-                        if(!toyota_upload_low_high(upload, short_us, short_us)) return false;
-                    }
-                }
-            }
-        }
-    }
-    upload->phase = state;
-    return true;
-}
-
-static bool toyota_encode_action(
-    uint8_t key[TOYOTA_PAYLOAD_BYTES],
-    uint8_t copy[TOYOTA_PAYLOAD_BYTES],
-    uint8_t command,
-    ToyotaUpload* upload) {
-    uint8_t plain[TOYOTA_PAYLOAD_BYTES];
-    uint8_t primary[TOYOTA_PAYLOAD_BYTES];
-    uint8_t second[TOYOTA_PAYLOAD_BYTES];
-    uint8_t counter = 0;
-    bool second_half = false;
-    if(command < 1U || command > 3U) return false;
-    if(!toyota_recover(key, plain, &counter, &second_half)) return false;
-
-    counter = (uint8_t)((counter - 1U) & 0x7FU);
-    toyota_build_frame(primary, plain, counter, false);
-    toyota_build_frame(second, plain, counter, true);
-
-    upload->phase = TOYOTA_FOB_PHASE;
-    upload->carry_phase = true;
-    const bool encoded = toyota_encode_payload(upload, primary, 0) && upload->count > 0 &&
-                         toyota_encode_payload(upload, second, 0);
-    upload->carry_phase = false;
-    if(!encoded) return false;
-    memcpy(key, primary, sizeof(primary));
-    memcpy(copy, primary, sizeof(primary));
-    return true;
-}
-
 static void toyota_publish(SubGhzBlockGeneric* generic, const uint8_t* payload) {
     generic->data = 0;
     generic->data_2 = 0;
@@ -359,20 +228,6 @@ static void toyota_bytes_from_generic(
     for(size_t i = 0; i < 4U; i++) {
         out[8U + i] = (uint8_t)(generic->data_2 >> (24U - (8U * i)));
     }
-}
-
-static void toyota_generic_from_bytes(SubGhzBlockGeneric* generic, const uint8_t* payload) {
-    uint64_t data = 0;
-    uint64_t tail = 0;
-    for(size_t i = 0; i < 8U; i++) {
-        data = (data << 8) | payload[i];
-    }
-    for(size_t i = 0; i < 4U; i++) {
-        tail = (tail << 8) | payload[8U + i];
-    }
-    generic->data = data;
-    generic->data_2 = tail;
-    generic->data_count_bit = subghz_protocol_toyota_lexus_const.min_count_bit_for_found;
 }
 
 static bool toyota_read_button(
@@ -400,16 +255,6 @@ static bool toyota_read_button(
     }
     *button = (uint8_t)selected;
     return true;
-}
-
-static void toyota_setup_editor(uint8_t button) {
-    const uint8_t command = (button >= 1U && button <= 3U) ? button : 1U;
-    subghz_custom_btn_set_max(4);
-    subghz_custom_btn_set_original_if_unset(command);
-    subghz_block_generic_global.btn_is_available = true;
-    subghz_block_generic_global.btn_length_bit = 8;
-    subghz_block_generic_global.current_btn = command;
-    subghz_block_generic_global.cnt_is_available = false;
 }
 
 static bool toyota_write_display(FlipperFormat* flipper_format, uint8_t button) {
@@ -455,75 +300,6 @@ static void toyota_accept(SubGhzProtocolDecoderToyotaLexus* instance) {
     }
 }
 
-static bool
-    toyota_write_state(FlipperFormat* flipper_format, SubGhzProtocolEncoderToyotaLexus* instance) {
-    uint8_t key[8];
-    uint8_t key2[8] = {0};
-    memcpy(key, instance->key, sizeof(key));
-    memcpy(key2 + 4, instance->key + 8, 4);
-    toyota_generic_from_bytes(&instance->generic, instance->key);
-    if(!flipper_format_rewind(flipper_format) ||
-       !flipper_format_insert_or_update_hex(flipper_format, "Key", key, sizeof(key))) {
-        return false;
-    }
-    if(!flipper_format_rewind(flipper_format) ||
-       !flipper_format_insert_or_update_hex(flipper_format, "Key_2", key2, sizeof(key2))) {
-        return false;
-    }
-    if(!flipper_format_rewind(flipper_format) ||
-       !flipper_format_insert_or_update_hex(
-           flipper_format, "Copy", instance->copy, TOYOTA_PAYLOAD_BYTES)) {
-        return false;
-    }
-    uint32_t button = instance->generic.btn;
-    if(!flipper_format_rewind(flipper_format) ||
-       !flipper_format_insert_or_update_uint32(flipper_format, "Btn", &button, 1) ||
-       !flipper_format_rewind(flipper_format) ||
-       !flipper_format_insert_or_update_uint32(flipper_format, "ToyotaBtn", &button, 1)) {
-        return false;
-    }
-    return toyota_write_display(flipper_format, instance->generic.btn);
-}
-
-static bool toyota_get_upload(SubGhzProtocolEncoderToyotaLexus* instance) {
-    furi_check(instance);
-    furi_check(instance->encoder.upload);
-
-    ToyotaUpload upload = {
-        .samples = instance->encoder.upload,
-        .max = TOYOTA_UPLOAD_MAX,
-    };
-    uint8_t key[TOYOTA_PAYLOAD_BYTES];
-    uint8_t copy[TOYOTA_PAYLOAD_BYTES];
-    memcpy(key, instance->key, sizeof(key));
-    memcpy(copy, instance->copy, sizeof(copy));
-    if(!toyota_encode_action(key, copy, instance->command, &upload) || upload.count == 0) {
-        return false;
-    }
-    memcpy(instance->key, key, sizeof(key));
-    memcpy(instance->copy, copy, sizeof(copy));
-    instance->encoder.size_upload = upload.count;
-    instance->encoder.front = 0;
-    return true;
-}
-
-static LevelDuration subghz_protocol_encoder_toyota_lexus_yield(void* context) {
-    furi_check(context);
-    SubGhzProtocolEncoderToyotaLexus* instance = context;
-    if(instance->encoder.repeat == 0 || !instance->encoder.is_running ||
-       instance->encoder.size_upload == 0) {
-        instance->encoder.is_running = false;
-        return level_duration_reset();
-    }
-
-    LevelDuration ret = instance->encoder.upload[instance->encoder.front];
-    if(++instance->encoder.front == instance->encoder.size_upload) {
-        if(!subghz_block_generic_global.endless_tx) instance->encoder.repeat--;
-        instance->encoder.front = 0;
-    }
-    return ret;
-}
-
 const SubGhzProtocolDecoder subghz_protocol_toyota_lexus_decoder = {
     .alloc = subghz_protocol_decoder_toyota_lexus_alloc,
     .free = subghz_protocol_decoder_common_free,
@@ -535,13 +311,8 @@ const SubGhzProtocolDecoder subghz_protocol_toyota_lexus_decoder = {
     .get_string = subghz_protocol_decoder_toyota_lexus_get_string,
 };
 
-const SubGhzProtocolEncoder subghz_protocol_toyota_lexus_encoder = {
-    .alloc = subghz_protocol_encoder_toyota_lexus_alloc,
-    .free = subghz_protocol_encoder_common_free,
-    .deserialize = subghz_protocol_encoder_toyota_lexus_deserialize,
-    .stop = subghz_protocol_encoder_common_stop,
-    .yield = subghz_protocol_encoder_toyota_lexus_yield,
-};
+static const SubGhzEncoderExternal subghz_protocol_toyota_lexus_encoder_ext =
+    SUBGHZ_ENCODER_EXTERNAL("enc_toyota_lexus");
 
 const SubGhzProtocol subghz_protocol_toyota_lexus = {
     .name = SUBGHZ_PROTOCOL_TOYOTA_LEXUS_NAME,
@@ -550,7 +321,7 @@ const SubGhzProtocol subghz_protocol_toyota_lexus = {
             SubGhzProtocolFlag_FM | SubGhzProtocolFlag_Decodable | SubGhzProtocolFlag_Save |
             SubGhzProtocolFlag_Load | SubGhzProtocolFlag_Send,
     .decoder = &subghz_protocol_toyota_lexus_decoder,
-    .encoder = &subghz_protocol_toyota_lexus_encoder,
+    .encoder = &subghz_protocol_toyota_lexus_encoder_ext.vtable,
 };
 
 void* subghz_protocol_decoder_toyota_lexus_alloc(SubGhzEnvironment* environment) {
@@ -746,101 +517,23 @@ void subghz_protocol_decoder_toyota_lexus_get_string(void* context, FuriString* 
     furi_check(context);
     SubGhzProtocolDecoderToyotaLexus* instance = context;
 
-    uint8_t wire[TOYOTA_PAYLOAD_BYTES];
-    uint8_t plain[TOYOTA_PAYLOAD_BYTES];
-    uint8_t counter = 0;
-    bool second_half = false;
-    toyota_bytes_from_generic(&instance->generic, wire);
-    const bool known = toyota_recover(wire, plain, &counter, &second_half);
+    /* Debug "Signal Settings" editor setup must run regardless of whether the SD-card
+     * display plugin is available, so it stays here rather than in decode_toyota_lexus.c. */
+    const uint8_t command =
+        (instance->generic.btn >= 1U && instance->generic.btn <= 3U) ? instance->generic.btn : 1U;
+    subghz_custom_btn_set_max(4);
+    subghz_custom_btn_set_original_if_unset(command);
+    subghz_block_generic_global.btn_is_available = true;
+    subghz_block_generic_global.btn_length_bit = 8;
+    subghz_block_generic_global.current_btn = command;
+    subghz_block_generic_global.cnt_is_available = false;
 
-    ToyotaBlock block;
-    memcpy(block.data, wire, sizeof(wire));
-    toyota_transform(&block);
-
-    const uint32_t fixed = toyota_fixed_id(known ? plain : block.data);
-    const uint8_t button = known ? plain[3] : block.data[3];
-    toyota_setup_editor(instance->generic.btn);
-
-    furi_string_cat_printf(
-        output,
-        "%s %ubit\r\n"
-        "Key:%08lX%08lX%08lX\r\n"
-        "Sn:%06lX Btn:%02X",
-        instance->generic.protocol_name,
-        instance->generic.data_count_bit,
-        (unsigned long)(uint32_t)(instance->generic.data >> 32),
-        (unsigned long)(uint32_t)instance->generic.data,
-        (unsigned long)(uint32_t)instance->generic.data_2,
-        (unsigned long)fixed,
-        button);
-    if(known) {
-        furi_string_cat_printf(output, "\r\nCnt:%02X", counter);
-    }
-}
-
-void* subghz_protocol_encoder_toyota_lexus_alloc(SubGhzEnvironment* environment) {
-    UNUSED(environment);
-    SubGhzProtocolEncoderToyotaLexus* instance = subghz_protocol_encoder_common_alloc(
-        sizeof(SubGhzProtocolEncoderToyotaLexus), &subghz_protocol_toyota_lexus, 1, TOYOTA_UPLOAD_MAX);
-    furi_check(instance);
-    memset(instance->key, 0, sizeof(instance->key));
-    memset(instance->copy, 0, sizeof(instance->copy));
-    instance->command = 0;
-    return instance;
-}
-
-SubGhzProtocolStatus
-    subghz_protocol_encoder_toyota_lexus_deserialize(void* context, FlipperFormat* flipper_format) {
-    furi_check(context);
-    SubGhzProtocolEncoderToyotaLexus* instance = context;
-    instance->encoder.is_running = false;
-    instance->encoder.front = 0;
-    instance->encoder.repeat = 1;
-    instance->encoder.size_upload = 0;
-
-    uint8_t tail[8];
-    if(!flipper_format_rewind(flipper_format) ||
-       !flipper_format_read_hex(flipper_format, "Key_2", tail, sizeof(tail))) {
-        return SubGhzProtocolStatusErrorParserKey;
-    }
-    if(tail[0] || tail[1] || tail[2] || tail[3]) return SubGhzProtocolStatusErrorParserKey;
-
-    SubGhzBlockGeneric generic = {.protocol_name = SUBGHZ_PROTOCOL_TOYOTA_LEXUS_NAME};
-    SubGhzProtocolStatus status = subghz_block_generic_deserialize_check_count_bit(
-        &generic, flipper_format, subghz_protocol_toyota_lexus_const.min_count_bit_for_found);
-    if(status != SubGhzProtocolStatusOk) return status;
-
-    instance->generic = generic;
-    instance->generic.protocol_name = SUBGHZ_PROTOCOL_TOYOTA_LEXUS_NAME;
-    toyota_bytes_from_generic(&instance->generic, instance->key);
-    if(!flipper_format_rewind(flipper_format)) return SubGhzProtocolStatusErrorParserKey;
-    const bool have_copy =
-        flipper_format_read_hex(flipper_format, "Copy", instance->copy, TOYOTA_PAYLOAD_BYTES);
-    if(!have_copy) {
-        memcpy(instance->copy, instance->key, TOYOTA_PAYLOAD_BYTES);
-    }
-
-    uint8_t previous = 0;
-    uint8_t button = 0;
-    if(!toyota_read_button(flipper_format, instance->key, have_copy, &previous, &button)) {
-        return SubGhzProtocolStatusErrorParserKey;
-    }
-    subghz_block_generic_global_button_override_get(&button);
-    if(!toyota_change_button(instance->key, instance->copy, previous, button)) {
-        return SubGhzProtocolStatusErrorParserKey;
-    }
-    instance->generic.btn = button;
-    instance->command = (toyota_button_is_estima(button) || button == 0U) ? 1U : button;
-
-    uint32_t repeat = 1;
-    if(flipper_format_rewind(flipper_format)) {
-        flipper_format_read_uint32(flipper_format, "Repeat", &repeat, 1);
-    }
-    instance->encoder.repeat = repeat ? repeat : 1;
-
-    if(!toyota_get_upload(instance) || !toyota_write_state(flipper_format, instance)) {
-        return SubGhzProtocolStatusErrorEncoderGetUpload;
-    }
-    instance->encoder.is_running = true;
-    return SubGhzProtocolStatusOk;
+    const SubGhzDecodeInput input = {
+        .decoder = context,
+        .generic = &instance->generic,
+        .extra = NULL,
+        .extra_count = 0,
+        .aux = NULL,
+    };
+    subghz_decode_plugin_get_string(instance->generic.protocol_name, &input, output);
 }

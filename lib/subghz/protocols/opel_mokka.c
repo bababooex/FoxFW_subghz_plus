@@ -1,11 +1,11 @@
 #include "opel_mokka.h"
+#include "../encode_plugin.h"
 #include <lib/subghz/blocks/const.h>
 #include <lib/subghz/blocks/decoder.h>
 #include <lib/subghz/blocks/generic.h>
 #include <lib/subghz/blocks/math.h>
 #include "common.h"
 #include "decode_plugin.h"
-#include "../encode_plugin.h"
 
 #define TAG "OpelMokka"
 
@@ -138,7 +138,6 @@ void subghz_protocol_decoder_opel_mokka_feed(void* context, bool level, uint32_t
 
     uint32_t halves = (duration + te / 2) / te;
     if(halves == 0) {
-
         if(instance->collecting) om_process(instance);
         instance->hb_count = 0;
         instance->collecting = false;
@@ -203,9 +202,10 @@ void subghz_protocol_decoder_opel_mokka_get_string(void* context, FuriString* ou
     furi_check(context);
     SubGhzProtocolDecoderOpelMokka* instance = context;
     const SubGhzDecodeInput input = {
+        .decoder = context,
         .generic = &instance->generic,
     };
-    subghz_decode_plugin_get_string("Opel-Mokka", &input, output);
+    subghz_decode_plugin_get_string(instance->generic.protocol_name, &input, output);
 }
 
 const SubGhzProtocolDecoder subghz_protocol_opel_mokka_decoder = {

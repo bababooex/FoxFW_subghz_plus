@@ -279,7 +279,7 @@ void subghz_protocol_decoder_rojaflex_get_string(void* context, FuriString* outp
         .extra = extra,
         .extra_count = 3,
     };
-    subghz_decode_plugin_get_string("RojaFlex", &input, output);
+    subghz_decode_plugin_get_string(instance->generic.protocol_name, &input, output);
 }
 
 const SubGhzProtocolDecoder subghz_protocol_rojaflex_decoder = {

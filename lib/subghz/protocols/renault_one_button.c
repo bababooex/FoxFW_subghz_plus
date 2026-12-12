@@ -2,6 +2,7 @@
 #include "../blocks/decoder.h"
 #include "../blocks/generic.h"
 #include "../blocks/math.h"
+#include "decode_plugin.h"
 
 #include <furi.h>
 #include <string.h>
@@ -296,14 +297,6 @@ SubGhzProtocolStatus subghz_protocol_decoder_renault_one_button_deserialize(
 void subghz_protocol_decoder_renault_one_button_get_string(void* context, FuriString* output) {
     furi_check(context);
     SubGhzProtocolDecoderRenaultOneButton* instance = context;
-    furi_string_cat_printf(
-        output,
-        "%s 72bit\r\n"
-        "Id:%06lX\r\n"
-        "Key:%016llX Chk:%02lX\r\n"
-        "Rolling - cipher unknown\r\n",
-        instance->generic.protocol_name,
-        (unsigned long)instance->generic.serial,
-        (unsigned long long)instance->generic.data,
-        (unsigned long)instance->generic.seed);
+    const SubGhzDecodeInput input = {.decoder = context, .generic = &instance->generic};
+    subghz_decode_plugin_get_string(instance->generic.protocol_name, &input, output);
 }

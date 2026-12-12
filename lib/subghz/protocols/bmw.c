@@ -1,5 +1,8 @@
 #include "bmw.h"
 
+#include "../encode_plugin.h"
+#include "decode_plugin.h"
+
 #include "../blocks/const.h"
 #include "../blocks/decoder.h"
 #include "../blocks/encoder.h"
@@ -58,9 +61,6 @@
 #define BMW_BTN_LOCK          0x2U
 #define BMW_BTN_TRUNK         0x3U
 #define BMW_BTN_MAX           2
-#define BMW_REPEAT_GAP_US     200000
-#define BMW_REPEAT_DEFAULT    3
-#define BMW_UPLOAD_CAPACITY   2048
 
 static const SubGhzBlockConst subghz_protocol_bmw_const = {
     .te_short = BMW_TE_US,
@@ -93,13 +93,6 @@ struct SubGhzProtocolDecoderBMW {
     bool invert;
 };
 
-struct SubGhzProtocolEncoderBMW {
-    SubGhzProtocolEncoderBase base;
-
-    SubGhzProtocolBlockEncoder encoder;
-    SubGhzBlockGeneric generic;
-};
-
 const SubGhzProtocolDecoder subghz_protocol_bmw_decoder = {
     .alloc = subghz_protocol_decoder_bmw_alloc,
     .free = subghz_protocol_decoder_bmw_free,
@@ -111,13 +104,8 @@ const SubGhzProtocolDecoder subghz_protocol_bmw_decoder = {
     .get_string = subghz_protocol_decoder_bmw_get_string,
 };
 
-const SubGhzProtocolEncoder subghz_protocol_bmw_encoder = {
-    .alloc = subghz_protocol_encoder_bmw_alloc,
-    .free = subghz_protocol_encoder_bmw_free,
-    .deserialize = subghz_protocol_encoder_bmw_deserialize,
-    .stop = subghz_protocol_encoder_bmw_stop,
-    .yield = subghz_protocol_encoder_bmw_yield,
-};
+static const SubGhzEncoderExternal subghz_protocol_bmw_encoder_ext =
+    SUBGHZ_ENCODER_EXTERNAL("enc_bmw");
 
 const SubGhzProtocol subghz_protocol_bmw = {
     .name = SUBGHZ_PROTOCOL_BMW_NAME,
@@ -125,7 +113,7 @@ const SubGhzProtocol subghz_protocol_bmw = {
     .flag = SubGhzProtocolFlag_433 | SubGhzProtocolFlag_AM | SubGhzProtocolFlag_Decodable |
             SubGhzProtocolFlag_Load | SubGhzProtocolFlag_Save | SubGhzProtocolFlag_Send,
     .decoder = &subghz_protocol_bmw_decoder,
-    .encoder = &subghz_protocol_bmw_encoder,
+    .encoder = &subghz_protocol_bmw_encoder_ext.vtable,
 };
 
 static bool bmw_is_1t(uint32_t duration) {
@@ -151,23 +139,6 @@ static void bmw_normalize_stored_payload(SubGhzBlockGeneric* instance) {
 
 static uint8_t bmw_wire_xx(uint8_t btn_byte) {
     return (uint8_t)((btn_byte >> 3) & BMW_BTN_XX_MASK);
-}
-
-static uint8_t bmw_btn_byte_from_wire_xx(uint8_t wire_xx) {
-    return (uint8_t)(BMW_BTN_TEMPLATE | ((wire_xx & BMW_BTN_XX_MASK) << 3));
-}
-
-static const char* bmw_btn_name(uint8_t btn) {
-    switch(btn) {
-    case BMW_BTN_UNLOCK:
-        return "Unlock";
-    case BMW_BTN_LOCK:
-        return "Lock";
-    case BMW_BTN_TRUNK:
-        return "Trunk";
-    default:
-        return "?";
-    }
 }
 
 static uint32_t bmw_wire_cnt(uint64_t lo) {
@@ -199,178 +170,6 @@ static bool bmw_fields_valid(const SubGhzBlockGeneric* instance) {
     if(bmw_wire_xx(btn_byte) == 0) return false;
     if(fixed != BMW_FIXED_VALUE) return false;
     return true;
-}
-
-/* The inverse of bmw_parse_fields(): rebuilds data/data_2 from serial/btn/cnt, keeping
- * data_2's current "hop" bits (cipher unknown - carried over unchanged from the capture). */
-static void bmw_rebuild_payload(SubGhzBlockGeneric* instance) {
-    const uint8_t btn_byte = bmw_btn_byte_from_wire_xx(instance->btn);
-    const uint32_t wire_cnt = instance->cnt & BMW_CNT_MASK;
-    const uint32_t wire_serial = instance->serial;
-    const uint64_t hop = instance->data_2 & BMW_HOP_MASK;
-
-    instance->data = ((uint64_t)BMW_SYNC << 48) | ((uint64_t)wire_serial << 16) |
-                     ((uint64_t)btn_byte << 8) | (uint64_t)BMW_FIXED_VALUE;
-    instance->data_2 = ((uint64_t)(wire_cnt >> 1) << 48) | ((uint64_t)(wire_cnt & 1U) << 47) | hop;
-    instance->data_count_bit = BMW_PAYLOAD_BITS;
-}
-
-static uint8_t bmw_get_btn_code(void) {
-    switch(subghz_custom_btn_get()) {
-    case SUBGHZ_CUSTOM_BTN_UP:
-        return BMW_BTN_UNLOCK;
-    case SUBGHZ_CUSTOM_BTN_DOWN:
-        return BMW_BTN_LOCK;
-    default:
-        return subghz_custom_btn_get_original();
-    }
-}
-
-static size_t bmw_emit_merge(LevelDuration* up, size_t i, size_t cap, bool level, uint32_t us) {
-    if(i > 0 && level_duration_get_level(up[i - 1]) == level) {
-        uint32_t prev = level_duration_get_duration(up[i - 1]);
-        up[i - 1] = level_duration_make(level, prev + us);
-        return i;
-    }
-    if(i < cap) up[i++] = level_duration_make(level, us);
-    return i;
-}
-
-static size_t bmw_emit_bit(LevelDuration* up, size_t i, size_t cap, bool bit_value) {
-    if(bit_value) {
-        i = bmw_emit_merge(up, i, cap, false, BMW_TE_US);
-        i = bmw_emit_merge(up, i, cap, true, BMW_TE_US);
-    } else {
-        i = bmw_emit_merge(up, i, cap, true, BMW_TE_US);
-        i = bmw_emit_merge(up, i, cap, false, BMW_TE_US);
-    }
-    return i;
-}
-
-static bool bmw_get_upload(SubGhzProtocolEncoderBMW* instance) {
-    LevelDuration* up = instance->encoder.upload;
-    const size_t cap = BMW_UPLOAD_CAPACITY;
-    size_t index = 0;
-
-    /* Counter override (Signal Settings' debug "Edit Counter"), else the normal
-     * rolling_counter_mult advance - without this the same counter value would be
-     * resent forever, matching this session's fixes elsewhere for the same bug class. */
-    subghz_block_generic_advance_counter(&instance->generic.cnt, BMW_CNT_MASK);
-
-    subghz_custom_btn_set_original_if_unset(instance->generic.btn);
-    subghz_custom_btn_set_max(BMW_BTN_MAX);
-    uint8_t btn = bmw_get_btn_code();
-    subghz_block_generic_global_button_override_get(&btn);
-    instance->generic.btn = btn;
-
-    bmw_rebuild_payload(&instance->generic);
-
-    for(uint16_t n = 0; n < BMW_PREAMBLE_BITS; n++) {
-        index = bmw_emit_bit(up, index, cap, true);
-    }
-    for(int8_t bit = 63; bit >= 0; bit--) {
-        index = bmw_emit_bit(up, index, cap, (instance->generic.data >> bit) & 1);
-    }
-    for(int8_t bit = 63; bit >= 0; bit--) {
-        index = bmw_emit_bit(up, index, cap, (instance->generic.data_2 >> bit) & 1);
-    }
-    index = bmw_emit_merge(up, index, cap, false, BMW_REPEAT_GAP_US);
-    instance->encoder.size_upload = index;
-    return index > 0 && index < cap;
-}
-
-void* subghz_protocol_encoder_bmw_alloc(SubGhzEnvironment* environment) {
-    UNUSED(environment);
-    SubGhzProtocolEncoderBMW* instance = malloc(sizeof(SubGhzProtocolEncoderBMW));
-    instance->base.protocol = &subghz_protocol_bmw;
-    instance->generic.protocol_name = instance->base.protocol->name;
-    instance->encoder.repeat = BMW_REPEAT_DEFAULT;
-    instance->encoder.size_upload = BMW_UPLOAD_CAPACITY;
-    instance->encoder.upload = malloc(instance->encoder.size_upload * sizeof(LevelDuration));
-    instance->encoder.is_running = false;
-    return instance;
-}
-
-void subghz_protocol_encoder_bmw_free(void* context) {
-    furi_check(context);
-    SubGhzProtocolEncoderBMW* instance = context;
-    free(instance->encoder.upload);
-    free(instance);
-}
-
-SubGhzProtocolStatus
-    subghz_protocol_encoder_bmw_deserialize(void* context, FlipperFormat* flipper_format) {
-    furi_check(context);
-    SubGhzProtocolEncoderBMW* instance = context;
-
-    SubGhzProtocolStatus ret = subghz_block_generic_deserialize_check_count_bit(
-        &instance->generic, flipper_format, BMW_PAYLOAD_BITS);
-    if(ret != SubGhzProtocolStatusOk) return ret;
-
-    /* The generic deserialize above only reads "Key" (the high 64 bits) into data - data_2
-     * (the low 64) is this protocol's own "Data" field, same convention as beninca_arc.c. */
-    uint8_t lo_bytes[sizeof(uint64_t)] = {0};
-    if(!flipper_format_rewind(flipper_format) ||
-       !flipper_format_read_hex(flipper_format, "Data", lo_bytes, sizeof(lo_bytes))) {
-        return SubGhzProtocolStatusErrorParserOthers;
-    }
-    instance->generic.data_2 = 0;
-    for(size_t i = 0; i < sizeof(lo_bytes); i++) {
-        instance->generic.data_2 = (instance->generic.data_2 << 8) | lo_bytes[i];
-    }
-
-    bmw_normalize_stored_payload(&instance->generic);
-    bmw_parse_fields(&instance->generic);
-
-    flipper_format_rewind(flipper_format);
-    flipper_format_read_uint32(flipper_format, "Repeat", (uint32_t*)&instance->encoder.repeat, 1);
-
-    if(!bmw_get_upload(instance)) return SubGhzProtocolStatusErrorEncoderGetUpload;
-
-    /* Persist the advanced frame back - without this, a second press in the same
-     * Transmitter session would keep re-deriving from the originally captured counter and
-     * never actually advance (same bug class this session fixed in Mazda V0/Chrysler/
-     * Fiat Multi - see each one's own fix for the full explanation). */
-    uint8_t hi_bytes[sizeof(uint64_t)] = {0};
-    for(size_t i = 0; i < sizeof(hi_bytes); i++) {
-        hi_bytes[sizeof(hi_bytes) - i - 1] =
-            (uint8_t)((instance->generic.data >> (i * 8)) & 0xFFU);
-    }
-    flipper_format_rewind(flipper_format);
-    if(!flipper_format_insert_or_update_hex(flipper_format, "Key", hi_bytes, sizeof(hi_bytes))) {
-        return SubGhzProtocolStatusErrorParserOthers;
-    }
-    for(size_t i = 0; i < sizeof(lo_bytes); i++) {
-        lo_bytes[sizeof(lo_bytes) - i - 1] =
-            (uint8_t)((instance->generic.data_2 >> (i * 8)) & 0xFFU);
-    }
-    flipper_format_rewind(flipper_format);
-    if(!flipper_format_insert_or_update_hex(flipper_format, "Data", lo_bytes, sizeof(lo_bytes))) {
-        return SubGhzProtocolStatusErrorParserOthers;
-    }
-
-    instance->encoder.is_running = true;
-    return SubGhzProtocolStatusOk;
-}
-
-void subghz_protocol_encoder_bmw_stop(void* context) {
-    SubGhzProtocolEncoderBMW* instance = context;
-    instance->encoder.is_running = false;
-    instance->encoder.front = 0;
-}
-
-LevelDuration subghz_protocol_encoder_bmw_yield(void* context) {
-    SubGhzProtocolEncoderBMW* instance = context;
-    if(instance->encoder.repeat == 0 || !instance->encoder.is_running) {
-        instance->encoder.is_running = false;
-        return level_duration_reset();
-    }
-    LevelDuration ret = instance->encoder.upload[instance->encoder.front];
-    if(++instance->encoder.front == instance->encoder.size_upload) {
-        if(!subghz_block_generic_global.endless_tx) instance->encoder.repeat--;
-        instance->encoder.front = 0;
-    }
-    return ret;
 }
 
 void* subghz_protocol_decoder_bmw_alloc(SubGhzEnvironment* environment) {
@@ -667,6 +466,8 @@ void subghz_protocol_decoder_bmw_get_string(void* context, FuriString* output) {
     SubGhzProtocolDecoderBMW* instance = context;
     bmw_parse_fields(&instance->generic);
 
+    /* Debug "Signal Settings" editor setup must run regardless of whether the SD-card
+     * display plugin is available, so it stays here rather than in decode_bmw.c. */
     subghz_block_generic_global.btn_is_available = true;
     subghz_block_generic_global.cnt_is_available = true;
     subghz_block_generic_global.btn_length_bit = 2;
@@ -676,15 +477,12 @@ void subghz_protocol_decoder_bmw_get_string(void* context, FuriString* output) {
     subghz_custom_btn_set_original_if_unset(instance->generic.btn);
     subghz_custom_btn_set_max(BMW_BTN_MAX);
 
-    furi_string_cat_printf(
-        output,
-        "%s 128bit\r\n"
-        "Sn:%08lX\r\n"
-        "Btn:%s Cnt:%u\r\n"
-        "Hop:%012llX",
-        instance->generic.protocol_name,
-        (unsigned long)instance->generic.serial,
-        bmw_btn_name(instance->generic.btn),
-        (unsigned int)instance->generic.cnt,
-        (unsigned long long)(instance->generic.data_2 & BMW_HOP_MASK));
+    const SubGhzDecodeInput input = {
+        .decoder = context,
+        .generic = &instance->generic,
+        .extra = NULL,
+        .extra_count = 0,
+        .aux = NULL,
+    };
+    subghz_decode_plugin_get_string(instance->generic.protocol_name, &input, output);
 }

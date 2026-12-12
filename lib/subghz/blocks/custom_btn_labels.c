@@ -32,6 +32,7 @@ static const SubGhzBtnLabelEntry label_table[] = {
     { "Mercedes V0",  "Unlock","Lock",   NULL,     NULL     },
     { "Toyota Lexus", "Cmd 1", "Cmd 2",  "Cmd 3",  NULL     },
     { "Honda V2",     "Lock",  "Unlock", NULL,     NULL     },
+    { "Subaru V1",    "Lock",  "Trunk",  "Panic",  NULL     },
 
     { "PSA GROUP",    "Lock",  "Unlock", "Trunk",  "Trunk"  },
     { "PSA OLD",      "Lock",  "Unlock", "Trunk",  "Trunk"  },

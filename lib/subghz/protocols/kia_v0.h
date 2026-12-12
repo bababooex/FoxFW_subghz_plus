@@ -5,32 +5,13 @@
 #define SUBGHZ_PROTOCOL_KIA_V0_NAME "KIA/HYU V0"
 
 typedef struct SubGhzProtocolDecoderKIA SubGhzProtocolDecoderKIA;
-typedef struct SubGhzProtocolEncoderKIA SubGhzProtocolEncoderKIA;
 
 extern const SubGhzProtocolDecoder subghz_protocol_kia_decoder;
-extern const SubGhzProtocolEncoder subghz_protocol_kia_encoder;
 extern const SubGhzProtocol subghz_protocol_kia_v0;
 
-void* subghz_protocol_encoder_kia_alloc(SubGhzEnvironment* environment);
-
-void subghz_protocol_encoder_kia_free(void* context);
-
-SubGhzProtocolStatus
-    subghz_protocol_encoder_kia_deserialize(void* context, FlipperFormat* flipper_format);
-
-void subghz_protocol_encoder_kia_stop(void* context);
-
-LevelDuration subghz_protocol_encoder_kia_yield(void* context);
-
-void subghz_protocol_encoder_kia_set_button(void* context, uint8_t button);
-
-void subghz_protocol_encoder_kia_set_counter(void* context, uint16_t counter);
-
-void subghz_protocol_encoder_kia_increment_counter(void* context);
-
-uint16_t subghz_protocol_encoder_kia_get_counter(void* context);
-
-uint8_t subghz_protocol_encoder_kia_get_button(void* context);
+/* Encoder: externalized (see applications/main/subghz/protocols_ext/enc_kia_v0.c, loaded as a
+ * "enc_kia_v0" SD plugin, 2026-12-12); get_string display: externalized the same way as
+ * "decode_kia_v0". Core only keeps the decoder. */
 
 void* subghz_protocol_decoder_kia_alloc(SubGhzEnvironment* environment);
 

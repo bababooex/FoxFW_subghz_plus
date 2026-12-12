@@ -1,4 +1,6 @@
 #include "vag_v1.h"
+#include "../encode_plugin.h"
+#include "decode_plugin.h"
 #include "../blocks/decoder.h"
 #include "../blocks/encoder.h"
 #include "../blocks/generic.h"
@@ -40,17 +42,10 @@
  * cited research with real test vectors, not speculation.
  */
 
-#define VAG_V1_UNIT        500u
 #define VAG_V1_BITS        60u
-#define VAG_V1_POLY        0x1000087u /* x^24 + x^7 + x^2 + x + 1 */
-#define VAG_V1_STEP_TICKS  23u
 #define VAG_V1_BTN_UNLOCK  1u
 #define VAG_V1_BTN_LOCK    2u
-#define VAG_V1_COPIES      3u
-#define VAG_V1_COPY_GAP    10000u
-#define VAG_V1_FINAL_GAP   100000u
 #define VAG_V1_GAP_MIN     2500u
-#define VAG_V1_UPLOAD_CAPACITY (VAG_V1_COPIES * (4u + 2u * VAG_V1_BITS) + 8u)
 
 static inline bool vag_v1_is_short(uint32_t d) {
     return d >= 250u && d <= 750u;
@@ -80,28 +75,6 @@ struct SubGhzProtocolDecoderVagV1 {
     uint8_t count;
 };
 
-struct SubGhzProtocolEncoderVagV1 {
-    SubGhzProtocolEncoderBase base;
-    SubGhzProtocolBlockEncoder encoder;
-    SubGhzBlockGeneric generic;
-    bool overflow;
-};
-
-/* One LFSR clock: shift left, and on carry out of bit 24 XOR the feedback taps. */
-static uint32_t vag_v1_tick(uint32_t state) {
-    state <<= 1;
-    if(state & 0x1000000u) state ^= VAG_V1_POLY;
-    return state & 0xFFFFFFu;
-}
-
-/* The register advanced one press (23 ticks). */
-static uint32_t vag_v1_step(uint32_t state, uint32_t presses) {
-    for(uint32_t p = 0; p < presses; p++) {
-        for(uint32_t i = 0; i < VAG_V1_STEP_TICKS; i++) state = vag_v1_tick(state);
-    }
-    return state;
-}
-
 static inline uint8_t vag_v1_frame_byte(uint64_t frame, uint32_t k) {
     return (uint8_t)((frame >> (8u * k)) & 0xFFu);
 }
@@ -126,27 +99,6 @@ static bool vag_v1_parse(uint64_t frame, uint32_t* uid, uint32_t* state, uint8_t
     return true;
 }
 
-/* The inverse of vag_v1_parse: rebuilds the 60 frame bits from the fields. */
-static uint64_t vag_v1_build(uint32_t uid, uint32_t state, uint8_t button) {
-    uint8_t s0 = (uint8_t)state;
-    uint8_t s1 = (uint8_t)(state >> 8);
-    uint8_t s2 = (uint8_t)(state >> 16);
-    uint8_t m = s0 ^ s1 ^ s2;
-    uint8_t by[7] = {
-        (uint8_t)((uid >> 24) ^ m),
-        (uint8_t)((uid >> 16) ^ m),
-        (uint8_t)((uid >> 8) ^ m),
-        (uint8_t)(uid ^ m),
-        s0,
-        s1,
-        s2,
-    };
-    uint64_t frame = 0;
-    for(size_t k = 0; k < 7; k++) frame |= (uint64_t)by[k] << (8u * k);
-    frame |= (uint64_t)(button & 0xFu) << 56;
-    return frame;
-}
-
 const SubGhzProtocolDecoder subghz_protocol_vag_v1_decoder = {
     .alloc = subghz_protocol_decoder_vag_v1_alloc,
     .free = subghz_protocol_decoder_vag_v1_free,
@@ -158,13 +110,8 @@ const SubGhzProtocolDecoder subghz_protocol_vag_v1_decoder = {
     .get_string = subghz_protocol_decoder_vag_v1_get_string,
 };
 
-const SubGhzProtocolEncoder subghz_protocol_vag_v1_encoder = {
-    .alloc = subghz_protocol_encoder_vag_v1_alloc,
-    .free = subghz_protocol_encoder_vag_v1_free,
-    .deserialize = subghz_protocol_encoder_vag_v1_deserialize,
-    .stop = subghz_protocol_encoder_vag_v1_stop,
-    .yield = subghz_protocol_encoder_vag_v1_yield,
-};
+static const SubGhzEncoderExternal subghz_protocol_vag_v1_encoder_ext =
+    SUBGHZ_ENCODER_EXTERNAL("enc_vag_v1");
 
 const SubGhzProtocol subghz_protocol_vag_v1 = {
     .name = SUBGHZ_PROTOCOL_VAG_V1_NAME,
@@ -173,7 +120,7 @@ const SubGhzProtocol subghz_protocol_vag_v1 = {
             SubGhzProtocolFlag_Decodable | SubGhzProtocolFlag_Load | SubGhzProtocolFlag_Save |
             SubGhzProtocolFlag_Send,
     .decoder = &subghz_protocol_vag_v1_decoder,
-    .encoder = &subghz_protocol_vag_v1_encoder,
+    .encoder = &subghz_protocol_vag_v1_encoder_ext.vtable,
 };
 
 static void vag_v1_fields(SubGhzProtocolDecoderVagV1* instance) {
@@ -331,167 +278,21 @@ SubGhzProtocolStatus
 void subghz_protocol_decoder_vag_v1_get_string(void* context, FuriString* output) {
     furi_check(context);
     SubGhzProtocolDecoderVagV1* instance = context;
+
+    /* Debug "Signal Settings" editor setup must run regardless of whether the SD-card
+     * display plugin is available, so it stays here rather than in decode_vag_v1.c. */
     subghz_custom_btn_set_original_if_unset(instance->generic.btn);
     subghz_custom_btn_set_max(2);
     subghz_block_generic_global_publish_btn(instance->generic.btn, 4);
     subghz_block_generic_global_publish_cnt(instance->generic.cnt, 24);
-    const char* btn_name = (instance->generic.btn == VAG_V1_BTN_LOCK)   ? "Lock" :
-                            (instance->generic.btn == VAG_V1_BTN_UNLOCK) ? "Unlock" :
-                                                                           "?";
-    /* "Sn:"/"Cnt:" (not "Uid:"/"State(LFSR):") on purpose: transmitter.c's
-     * compact on-screen row (txv_after, "Sn:"/"Cnt:") only picks up these
-     * exact tags - this is what makes the register's value show up on the
-     * Transmitter screen itself, not just in this full-text detail view. */
-    furi_string_cat_printf(
-        output,
-        "%s 60bit\r\n"
-        "Key:%014llX\r\n"
-        "Sn:%08lX Btn:%02X %s\r\n"
-        "Cnt:%06lX\r\n"
-        "No secret key - public LFSR obfuscation\r\n"
-        "(Garcia et al., USENIX'16)\r\n",
-        instance->generic.protocol_name,
-        (unsigned long long)instance->generic.data,
-        (unsigned long)instance->generic.serial,
-        instance->generic.btn,
-        btn_name,
-        (unsigned long)instance->generic.cnt);
+
+    const SubGhzDecodeInput input = {
+        .decoder = context,
+        .generic = &instance->generic,
+        .extra = NULL,
+        .extra_count = 0,
+        .aux = NULL,
+    };
+    subghz_decode_plugin_get_string(instance->generic.protocol_name, &input, output);
 }
 
-/* --- Encoder --- */
-
-static void vag_v1_emit(SubGhzProtocolEncoderVagV1* instance, bool level, uint32_t duration) {
-    size_t size = instance->encoder.size_upload;
-    LevelDuration* upload = instance->encoder.upload;
-    if(size && level_duration_get_level(upload[size - 1]) == level) {
-        upload[size - 1] =
-            level_duration_make(level, duration + level_duration_get_duration(upload[size - 1]));
-    } else if(size < VAG_V1_UPLOAD_CAPACITY) {
-        upload[size] = level_duration_make(level, duration);
-        instance->encoder.size_upload++;
-    } else {
-        instance->overflow = true;
-    }
-}
-
-static void vag_v1_transmit(SubGhzProtocolEncoderVagV1* instance, uint64_t frame) {
-    for(size_t copy = 0; copy < VAG_V1_COPIES; copy++) {
-        vag_v1_emit(instance, true, 3u * VAG_V1_UNIT);
-        vag_v1_emit(instance, false, 3u * VAG_V1_UNIT);
-        for(size_t i = 0; i < VAG_V1_BITS; i++) {
-            bool one = ((frame >> i) & 1u) == 1u;
-            vag_v1_emit(instance, true, one ? 2u * VAG_V1_UNIT : VAG_V1_UNIT);
-            vag_v1_emit(instance, false, one ? VAG_V1_UNIT : 2u * VAG_V1_UNIT);
-        }
-        vag_v1_emit(instance, true, 2u * VAG_V1_UNIT);
-        vag_v1_emit(
-            instance, false, (copy + 1 < VAG_V1_COPIES) ? VAG_V1_COPY_GAP : VAG_V1_FINAL_GAP);
-    }
-}
-
-void* subghz_protocol_encoder_vag_v1_alloc(SubGhzEnvironment* environment) {
-    UNUSED(environment);
-    SubGhzProtocolEncoderVagV1* instance = calloc(1, sizeof(*instance));
-    furi_check(instance);
-    instance->base.protocol = &subghz_protocol_vag_v1;
-    instance->generic.protocol_name = SUBGHZ_PROTOCOL_VAG_V1_NAME;
-    instance->encoder.upload = malloc(VAG_V1_UPLOAD_CAPACITY * sizeof(LevelDuration));
-    furi_check(instance->encoder.upload);
-    return instance;
-}
-
-void subghz_protocol_encoder_vag_v1_free(void* context) {
-    furi_check(context);
-    SubGhzProtocolEncoderVagV1* instance = context;
-    free(instance->encoder.upload);
-    free(instance);
-}
-
-void subghz_protocol_encoder_vag_v1_stop(void* context) {
-    furi_check(context);
-    SubGhzProtocolEncoderVagV1* instance = context;
-    instance->encoder.is_running = false;
-    instance->encoder.front = 0;
-}
-
-LevelDuration subghz_protocol_encoder_vag_v1_yield(void* context) {
-    furi_check(context);
-    SubGhzProtocolEncoderVagV1* instance = context;
-    if(!instance->encoder.is_running || !instance->encoder.repeat) {
-        instance->encoder.is_running = false;
-        return level_duration_reset();
-    }
-    LevelDuration value = instance->encoder.upload[instance->encoder.front++];
-    if(instance->encoder.front == instance->encoder.size_upload) {
-        instance->encoder.front = 0;
-        if(!subghz_block_generic_global.endless_tx) instance->encoder.repeat--;
-    }
-    return value;
-}
-
-SubGhzProtocolStatus
-    subghz_protocol_encoder_vag_v1_deserialize(void* context, FlipperFormat* flipper_format) {
-    furi_check(context);
-    SubGhzProtocolEncoderVagV1* instance = context;
-    subghz_protocol_encoder_vag_v1_stop(instance);
-
-    SubGhzProtocolStatus status = subghz_block_generic_deserialize_check_count_bit(
-        &instance->generic, flipper_format, VAG_V1_BITS);
-    if(status != SubGhzProtocolStatusOk) return status;
-
-    uint32_t uid, state;
-    uint8_t captured_button;
-    if(!vag_v1_parse(instance->generic.data, &uid, &state, &captured_button))
-        return SubGhzProtocolStatusErrorParserOthers;
-
-    subghz_custom_btn_set_original_if_unset(captured_button);
-    uint8_t button;
-    switch(subghz_custom_btn_get()) {
-    case SUBGHZ_CUSTOM_BTN_UP:
-        button = VAG_V1_BTN_LOCK;
-        break;
-    case SUBGHZ_CUSTOM_BTN_DOWN:
-        button = VAG_V1_BTN_UNLOCK;
-        break;
-    default:
-        button = subghz_custom_btn_get_original();
-        break;
-    }
-    if(button != VAG_V1_BTN_LOCK && button != VAG_V1_BTN_UNLOCK) button = captured_button;
-
-    /* The register has no linear counter to override - "rolling counter
-     * mult" instead picks how many 23-tick presses to advance by, so a user
-     * who fell behind can resync by a few presses at once. Clamped: a
-     * negative or huge value here would turn into a very long (or wrapped,
-     * effectively infinite) tick loop below, not just a wrong counter. */
-    int32_t mult = furi_hal_subghz_get_rolling_counter_mult();
-    uint32_t presses = (mult < 1 || mult > 1000) ? 1u : (uint32_t)mult;
-    uint32_t next_state = vag_v1_step(state, presses);
-    uint64_t frame = vag_v1_build(uid, next_state, button);
-
-    instance->encoder.size_upload = 0;
-    instance->overflow = false;
-    vag_v1_transmit(instance, frame);
-    if(instance->overflow) return SubGhzProtocolStatusErrorEncoderGetUpload;
-
-    uint32_t repeat = 1;
-    flipper_format_rewind(flipper_format);
-    flipper_format_read_uint32(flipper_format, "Repeat", &repeat, 1);
-    instance->encoder.repeat = repeat;
-
-    uint8_t key_data[sizeof(uint64_t)] = {0};
-    for(size_t i = 0; i < sizeof(uint64_t); i++) {
-        key_data[sizeof(uint64_t) - i - 1] = (frame >> (i * 8)) & 0xFF;
-    }
-    flipper_format_rewind(flipper_format);
-    if(!flipper_format_insert_or_update_hex(flipper_format, "Key", key_data, sizeof(key_data)))
-        return SubGhzProtocolStatusErrorParserOthers;
-    instance->generic.data = frame;
-    instance->generic.cnt = next_state;
-    instance->generic.btn = button;
-    subghz_block_generic_global.current_cnt = next_state;
-    subghz_block_generic_global.current_btn = button;
-
-    instance->encoder.is_running = true;
-    return SubGhzProtocolStatusOk;
-}

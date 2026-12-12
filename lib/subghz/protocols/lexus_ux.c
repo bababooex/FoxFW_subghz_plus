@@ -2,6 +2,7 @@
 #include "../blocks/decoder.h"
 #include "../blocks/generic.h"
 #include "../blocks/math.h"
+#include "decode_plugin.h"
 #include <lib/toolbox/manchester_decoder.h>
 
 #include <furi.h>
@@ -71,8 +72,6 @@ struct SubGhzProtocolDecoderLexusUx {
     uint8_t frame[LEXUS_UX_FRAME_BYTES];
     uint16_t count;
 };
-
-static const char* const lexus_ux_names[2] = {"Lock", "Unlock"};
 
 const SubGhzProtocolDecoder subghz_protocol_lexus_ux_decoder = {
     .alloc = subghz_protocol_decoder_lexus_ux_alloc,
@@ -277,17 +276,12 @@ SubGhzProtocolStatus
 void subghz_protocol_decoder_lexus_ux_get_string(void* context, FuriString* output) {
     furi_check(context);
     SubGhzProtocolDecoderLexusUx* instance = context;
-    uint8_t btn = instance->generic.btn;
-    const char* name = (btn == 0x2) ? lexus_ux_names[0] : (btn == 0x4) ? lexus_ux_names[1] : "?";
-    furi_string_cat_printf(
-        output,
-        "%s 256bit\r\n"
-        "Id:%08lX Btn:%01X %s\r\n"
-        "Code(hi64):%016llX\r\n"
-        "Rolling - cipher unknown\r\n",
-        instance->generic.protocol_name,
-        (unsigned long)instance->generic.serial,
-        btn,
-        name,
-        (unsigned long long)instance->generic.data);
+    const SubGhzDecodeInput input = {
+        .decoder = context,
+        .generic = &instance->generic,
+        .extra = NULL,
+        .extra_count = 0,
+        .aux = NULL,
+    };
+    subghz_decode_plugin_get_string(instance->generic.protocol_name, &input, output);
 }

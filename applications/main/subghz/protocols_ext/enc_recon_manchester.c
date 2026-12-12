@@ -1,4 +1,3 @@
-
 #define subghz_protocol_recon_manchester enc_recon_manchester__proto
 
 #include <lib/subghz/encode_plugin.h>

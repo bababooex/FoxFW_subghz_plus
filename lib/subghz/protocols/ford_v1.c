@@ -1,4 +1,5 @@
 #include "ford_v1.h"
+#include "ford_v1_jlr.h"
 #include <lib/subghz/blocks/custom_btn_i.h>
 #include <string.h>
 #include "common.h"
@@ -42,6 +43,17 @@ typedef struct SubGhzProtocolDecoderFordV1 {
     uint8_t sync_events[8];
 
     uint8_t encryption_supported;
+
+    // JLR variant (2026-12-03): set when neither strict-branch nor rolling-code descramble
+    // matched (see ford_v1_process_data's final else). jlr_deciphered is only set when
+    // jlr_key is non-zero (loaded from the "JLR Key" .sub field) and decipher was attempted;
+    // there is no integrity checksum, so a wrong key yields garbage, not a detected failure.
+    // NOTE: these fields are appended at the end of the struct and mirrored at the same
+    // position in applications/main/subghz/protocols_ext/decode_ford_v1.c's own copy of this
+    // struct - that file reads this layout directly as an external get_string plugin.
+    uint8_t jlr;
+    uint8_t jlr_deciphered;
+    uint8_t jlr_key[FORD_V1_JLR_KEY_BYTES];
 } SubGhzProtocolDecoderFordV1;
 
 typedef enum {
@@ -81,7 +93,7 @@ const SubGhzProtocolDecoder subghz_protocol_ford_v1_decoder = {
 
 static const SubGhzEncoderExternal subghz_protocol_ford_v1_encoder_ext = SUBGHZ_ENCODER_EXTERNAL("enc_ford_v1");
 
-const SubGhzProtocol subghz_protocol_ford_v1 = {
+const SubGhzProtocol ford_protocol_v1 = {
     .name = FORD_PROTOCOL_V1_NAME,
     .type = SubGhzProtocolTypeDynamic,
     .flag = SubGhzProtocolFlag_315 | SubGhzProtocolFlag_433 | SubGhzProtocolFlag_FM |
@@ -308,17 +320,30 @@ static bool ford_v1_process_data(SubGhzProtocolDecoderFordV1* instance) {
     instance->data2 = key2;
     instance->generic.data_count_bit = FORD_V1_DATA_BITS;
 
+    instance->jlr = 0;
+    instance->jlr_deciphered = 0;
+
     if(strict_ok) {
         ford_v1_fields_from_plain(
             decoded, &instance->generic.serial, &instance->generic.btn, &instance->generic.cnt);
         instance->encryption_supported = 1;
     } else {
-        instance->generic.serial = ((uint32_t)raw[3] << 24) | ((uint32_t)raw[4] << 16) |
-                                   ((uint32_t)raw[5] << 8) | raw[6];
-        instance->generic.btn = 0;
-        instance->generic.cnt = 0;
-        instance->encryption_supported = 0;
-        (void)rolling_ok;
+        FordV1JlrPress press;
+        if(!rolling_ok && ford_v1_jlr_try_decipher(&raw[7], instance->jlr_key, &press)) {
+            instance->jlr = 1;
+            instance->jlr_deciphered = 1;
+            instance->generic.serial = press.id;
+            instance->generic.btn = press.button;
+            instance->generic.cnt = press.counter & FORD_V1_JLR_COUNTER_MASK;
+            instance->encryption_supported = 1;
+        } else {
+            instance->generic.serial = ((uint32_t)raw[3] << 24) | ((uint32_t)raw[4] << 16) |
+                                       ((uint32_t)raw[5] << 8) | raw[6];
+            instance->generic.btn = 0;
+            instance->generic.cnt = 0;
+            instance->encryption_supported = 0;
+            if(!rolling_ok) instance->jlr = 1;
+        }
     }
 
     FURI_LOG_I(
@@ -417,7 +442,7 @@ void* subghz_protocol_decoder_ford_v1_alloc(SubGhzEnvironment* environment) {
     UNUSED(environment);
     SubGhzProtocolDecoderFordV1* instance = calloc(1, sizeof(SubGhzProtocolDecoderFordV1));
     furi_check(instance);
-    instance->base.protocol = &subghz_protocol_ford_v1;
+    instance->base.protocol = &ford_protocol_v1;
     instance->generic.protocol_name = instance->base.protocol->name;
     return instance;
 }
@@ -740,6 +765,17 @@ SubGhzProtocolStatus subghz_protocol_decoder_ford_v1_serialize(
         ford_v1_key3_bytes_from_crc16((uint16_t)(instance->crc_calc & 0xFFFFU), key3_bytes);
         flipper_format_rewind(flipper_format);
         flipper_format_insert_or_update_hex(flipper_format, "Key_3", key3_bytes, 4);
+
+        if(instance->jlr) {
+            uint32_t jlr_flag = 1;
+            flipper_format_rewind(flipper_format);
+            flipper_format_insert_or_update_uint32(flipper_format, "JLR", &jlr_flag, 1);
+            if(instance->jlr_deciphered) {
+                flipper_format_rewind(flipper_format);
+                flipper_format_insert_or_update_hex(
+                    flipper_format, FORD_V1_JLR_KEY_FIELD, instance->jlr_key, FORD_V1_JLR_KEY_BYTES);
+            }
+        }
     }
 
     return ret;
@@ -811,6 +847,29 @@ SubGhzProtocolStatus
                 subghz_custom_btn_set_original(instance->generic.btn);
             }
             subghz_custom_btn_set_max(4);
+        }
+
+        instance->jlr = 0;
+        instance->jlr_deciphered = 0;
+        memset(instance->jlr_key, 0, sizeof(instance->jlr_key));
+        uint32_t jlr_flag = 0;
+        flipper_format_rewind(flipper_format);
+        if(flipper_format_read_uint32(flipper_format, "JLR", &jlr_flag, 1) && jlr_flag) {
+            instance->jlr = 1;
+            flipper_format_rewind(flipper_format);
+            uint8_t jlr_key[FORD_V1_JLR_KEY_BYTES] = {0};
+            if(flipper_format_read_hex(
+                   flipper_format, FORD_V1_JLR_KEY_FIELD, jlr_key, FORD_V1_JLR_KEY_BYTES)) {
+                FordV1JlrPress press;
+                if(ford_v1_jlr_try_decipher(&raw[7], jlr_key, &press)) {
+                    instance->jlr_deciphered = 1;
+                    memcpy(instance->jlr_key, jlr_key, sizeof(jlr_key));
+                    instance->generic.serial = press.id;
+                    instance->generic.btn = press.button;
+                    instance->generic.cnt = press.counter & FORD_V1_JLR_COUNTER_MASK;
+                    instance->encryption_supported = 1;
+                }
+            }
         }
     }
 

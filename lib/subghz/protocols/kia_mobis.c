@@ -2,6 +2,7 @@
 #include "../blocks/decoder.h"
 #include "../blocks/generic.h"
 #include "../blocks/math.h"
+#include "decode_plugin.h"
 #include <lib/toolbox/manchester_decoder.h>
 
 #include <furi.h>
@@ -203,14 +204,12 @@ SubGhzProtocolStatus
 void subghz_protocol_decoder_kia_mobis_get_string(void* context, FuriString* output) {
     furi_check(context);
     SubGhzProtocolDecoderKiaMobis* instance = context;
-    furi_string_cat_printf(
-        output,
-        "%s 72bit\r\n"
-        "Cnt:%04lX Btn:%01X\r\n"
-        "Code:%016llX\r\n"
-        "Rolling - cipher unknown\r\n",
-        instance->generic.protocol_name,
-        (unsigned long)instance->generic.cnt,
-        instance->generic.btn,
-        (unsigned long long)instance->generic.data);
+    const SubGhzDecodeInput input = {
+        .decoder = context,
+        .generic = &instance->generic,
+        .extra = NULL,
+        .extra_count = 0,
+        .aux = NULL,
+    };
+    subghz_decode_plugin_get_string(instance->generic.protocol_name, &input, output);
 }

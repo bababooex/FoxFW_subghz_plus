@@ -1,12 +1,11 @@
 #include "prastel.h"
-#include "decode_plugin.h"
 
 #include "../blocks/const.h"
 #include "../blocks/decoder.h"
 #include "../blocks/generic.h"
 #include "../blocks/math.h"
 #include "common.h"
-#include "../encode_plugin.h"
+#include "decode_plugin.h"
 
 #define TAG "SubGhzProtocolPrastel"
 
@@ -55,18 +54,14 @@ const SubGhzProtocolEncoder subghz_protocol_prastel_encoder = {
     .yield = NULL,
 };
 
-static const SubGhzEncoderExternal subghz_protocol_prastel_encoder_ext =
-    SUBGHZ_ENCODER_EXTERNAL("enc_prastel");
-
 const SubGhzProtocol subghz_protocol_prastel = {
     .name = SUBGHZ_PROTOCOL_PRASTEL_NAME,
     .type = SubGhzProtocolTypeDynamic,
     .flag = SubGhzProtocolFlag_433 | SubGhzProtocolFlag_315 | SubGhzProtocolFlag_AM |
-            SubGhzProtocolFlag_Decodable | SubGhzProtocolFlag_Load | SubGhzProtocolFlag_Save |
-            SubGhzProtocolFlag_Send,
+            SubGhzProtocolFlag_Decodable | SubGhzProtocolFlag_Load | SubGhzProtocolFlag_Save,
 
     .decoder = &subghz_protocol_prastel_decoder,
-    .encoder = &subghz_protocol_prastel_encoder_ext.vtable,
+    .encoder = &subghz_protocol_prastel_encoder,
 };
 
 static uint8_t subghz_protocol_prastel_reverse_byte(uint8_t v) {
@@ -234,8 +229,12 @@ void subghz_protocol_decoder_prastel_get_string(void* context, FuriString* outpu
     subghz_block_generic_global.current_btn = instance->generic.btn;
     subghz_block_generic_global.btn_length_bit = 4;
 
-        const SubGhzDecodeInput input = {
+    const SubGhzDecodeInput input = {
+        .decoder = context,
         .generic = &instance->generic,
+        .extra = NULL,
+        .extra_count = 0,
+        .aux = NULL,
     };
-    subghz_decode_plugin_get_string("Prastel", &input, output);
+    subghz_decode_plugin_get_string(instance->generic.protocol_name, &input, output);
 }

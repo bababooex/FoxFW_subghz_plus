@@ -2,6 +2,7 @@
 #include "../blocks/decoder.h"
 #include "../blocks/generic.h"
 #include "../blocks/math.h"
+#include "decode_plugin.h"
 #include <lib/toolbox/manchester_decoder.h>
 
 #include <furi.h>
@@ -61,23 +62,6 @@ struct SubGhzProtocolDecoderHondaKr5v2x1x {
     uint8_t frame[HONDA_KR5_FRAME_BYTES];
     uint8_t count;
 };
-
-static const char* honda_kr5_event_name(uint8_t code) {
-    switch(code) {
-    case 0x21:
-        return "Lock";
-    case 0x22:
-        return "Unlock";
-    case 0x24:
-        return "Trunk";
-    case 0x27:
-        return "Emergency";
-    case 0x2D:
-        return "RemoteStart";
-    default:
-        return "?";
-    }
-}
 
 /* Standard MSB-first, non-reflected CRC-8 (OpenSafety polynomial 0x2F). */
 static uint8_t honda_kr5_crc8(const uint8_t* data, size_t len) {
@@ -235,16 +219,12 @@ SubGhzProtocolStatus subghz_protocol_decoder_honda_kr5v2x1x_deserialize(
 void subghz_protocol_decoder_honda_kr5v2x1x_get_string(void* context, FuriString* output) {
     furi_check(context);
     SubGhzProtocolDecoderHondaKr5v2x1x* instance = context;
-    furi_string_cat_printf(
-        output,
-        "%s 120bit (UNVALIDATED - no real\r\n"
-        "capture exists anywhere)\r\n"
-        "Id:%08lX Btn:%02X %s Cnt:%06lX\r\n"
-        "Rolling:%08lX cipher unknown\r\n",
-        instance->generic.protocol_name,
-        (unsigned long)instance->generic.serial,
-        instance->generic.btn,
-        honda_kr5_event_name(instance->generic.btn),
-        (unsigned long)instance->generic.cnt,
-        (unsigned long)instance->generic.data);
+    const SubGhzDecodeInput input = {
+        .decoder = context,
+        .generic = &instance->generic,
+        .extra = NULL,
+        .extra_count = 0,
+        .aux = NULL,
+    };
+    subghz_decode_plugin_get_string(instance->generic.protocol_name, &input, output);
 }

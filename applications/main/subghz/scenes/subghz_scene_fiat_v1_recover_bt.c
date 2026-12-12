@@ -6,14 +6,23 @@
 
 #define FIAT_V1_BT_EV_DONE (0xF2)
 
+/* Dedicated BT/ESP32 offload: the whole 95-key Hitag2 recovery runs on a connected
+ * companion (the Fox app over BLE), not on the Flipper. Requires a live BT link; with
+ * none, nothing is started and a Retry screen is shown. Companion protocol matches
+ * Fox_ESP32_FW/fox_fiat_bf.cpp (FoxFiatBf::onBleData), little-endian:
+ *   REQUEST  [0]=0x20 [1..4]=uid [5]=button [6..7]=control [8..11]=hop [12]=key_start [13]=key_end (14 bytes)
+ *   PROGRESS [0]=0x21 [1]=pct [2..5]=combos_tested                                     (>=6 bytes)
+ *   RESULT   [0]=0x22 [1]=found [2..7]=key[6] [8..11]=epoch                            (>=12 bytes)
+ *   CANCEL   [0]=0x23                                                                  (1 byte)
+ * key_start=0/key_end=95 sweeps every known key on the companion. */
 #define FIAT_V1_BT_MSG_REQUEST 0x20
 #define FIAT_V1_BT_MSG_PROGRESS 0x21
 #define FIAT_V1_BT_MSG_RESULT 0x22
 #define FIAT_V1_BT_MSG_CANCEL 0x23
 
 typedef enum {
-    FiatBtPhaseConnect = 0,
-    FiatBtPhaseOffload,
+    FiatBtPhaseConnect = 0, // not connected: Retry screen shown, nothing started
+    FiatBtPhaseOffload,     // request sent, companion sweeping all keys
     FiatBtPhaseResult,
 } FiatBtPhase;
 
@@ -191,8 +200,10 @@ static void fiat_v1_bt_draw_result(SubGhz* subghz, FiatV1RecoverBtCtx* ctx) {
 static void fiat_v1_bt_apply_and_save(SubGhz* subghz, FiatV1RecoverBtCtx* ctx) {
     FlipperFormat* fff = subghz_txrx_get_fff_data(subghz->txrx);
     if(fff) {
+        uint8_t disk_key[6];
+        fiat_v1_hitag2_key_cipher_to_disk(ctx->found_key, disk_key);
         flipper_format_insert_or_update_hex(
-            fff, FIAT_V1_HITAG2_KEY_FIELD, ctx->found_key, sizeof(ctx->found_key));
+            fff, FIAT_V1_HITAG2_KEY_FIELD, disk_key, sizeof(disk_key));
         flipper_format_insert_or_update_uint32(
             fff, FIAT_V1_HITAG2_EPOCH_FIELD, &ctx->found_epoch, 1U);
         subghz_save_protocol_to_file(subghz, fff, furi_string_get_cstr(subghz->file_path));
@@ -282,7 +293,7 @@ bool subghz_scene_fiat_v1_recover_bt_on_event(void* context, SceneManagerEvent e
         }
     } else if(event.type == SceneManagerEventTypeBack) {
         if(ctx->phase == FiatBtPhaseOffload) {
-            return true;
+            return true; // block Back while offloading; the view sends a cancel event
         }
         fiat_v1_bt_teardown(subghz, ctx);
         scene_manager_previous_scene(subghz->scene_manager);
