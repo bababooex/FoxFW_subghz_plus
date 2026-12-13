@@ -149,30 +149,17 @@ static bool vag_dispatch_type_3_4(uint8_t dispatch) {
     return (dispatch == 0x2B || dispatch == 0x1D || dispatch == 0x47);
 }
 
-static bool vag_button_valid(const uint8_t* dec) {
-    uint8_t dec_byte = dec[7];
-    uint8_t dec_btn = (dec_byte >> 4) & 0xF;
-
-    if(dec_btn == 1 || dec_btn == 2 || dec_btn == 4) {
-        return true;
-    }
-    if(dec_byte == 0) {
-        return true;
-    }
-    return false;
-}
-
-static bool vag_button_matches(const uint8_t* dec, uint8_t dispatch_byte) {
+/* KAT's key check (tightened from the looser vag_button_valid/vag_button_matches this
+ * replaces): the decrypted button byte must be exactly the clear dispatch byte's button in its
+ * high nibble (0x00 also stands for Lock). The old checks accepted any plaintext whose high
+ * nibble was 1/2/4 or whose byte was 0 (~49/256 plaintexts) without comparing to the dispatch
+ * byte at all for Type 1/3 - since Type 3 tries AUT64 key 2 (reported as Type 4) first, about
+ * one Audi A3 frame (real key 0/1) in five passed that loose check under the WRONG key, losing
+ * the real press and reporting a "different remote" with a random serial. This passes a wrong
+ * key 1 time in 256 and loses nothing a tighter match already decrypts correctly. */
+static bool vag_button_exact(const uint8_t* dec, uint8_t dispatch_byte) {
     uint8_t expected_btn = (dispatch_byte >> 4) & 0xF;
-    uint8_t dec_btn = (dec[7] >> 4) & 0xF;
-
-    if(dec_btn == expected_btn) {
-        return true;
-    }
-    if(dec[7] == 0 && expected_btn == 2) {
-        return true;
-    }
-    return false;
+    return (dec[7] == (uint8_t)(expected_btn << 4)) || (dec[7] == 0 && expected_btn == 2);
 }
 
 static void vag_fill_from_decrypted(
@@ -248,7 +235,7 @@ static void vag_parse_data(SubGhzProtocolDecoderVAG* instance) {
                     continue;
                 }
 
-                if(vag_button_valid(block_copy)) {
+                if(vag_button_exact(block_copy, dispatch_byte)) {
                     instance->serial = ((uint32_t)block_copy[0] << 24) |
                                        ((uint32_t)block_copy[1] << 16) |
                                        ((uint32_t)block_copy[2] << 8) | (uint32_t)block_copy[3];
@@ -291,7 +278,7 @@ static void vag_parse_data(SubGhzProtocolDecoderVAG* instance) {
                 tea_dec[6] = (uint8_t)(v1 >> 8);
                 tea_dec[7] = (uint8_t)(v1);
 
-                if(!vag_button_matches(tea_dec, dispatch_byte)) {
+                if(!vag_button_exact(tea_dec, dispatch_byte)) {
                     break;
                 }
 
@@ -307,7 +294,7 @@ static void vag_parse_data(SubGhzProtocolDecoderVAG* instance) {
         uint8_t block_copy[8];
 
         memcpy(block_copy, block, 8);
-        if(vag_aut64_decrypt(block_copy, 2) && vag_button_valid(block_copy)) {
+        if(vag_aut64_decrypt(block_copy, 2) && vag_button_exact(block_copy, dispatch_byte)) {
             instance->vag_type = 4;
             instance->key_idx = 2;
             vag_fill_from_decrypted(instance, block_copy, dispatch_byte);
@@ -315,14 +302,14 @@ static void vag_parse_data(SubGhzProtocolDecoderVAG* instance) {
         }
 
         memcpy(block_copy, block, 8);
-        if(vag_aut64_decrypt(block_copy, 1) && vag_button_valid(block_copy)) {
+        if(vag_aut64_decrypt(block_copy, 1) && vag_button_exact(block_copy, dispatch_byte)) {
             instance->key_idx = 1;
             vag_fill_from_decrypted(instance, block_copy, dispatch_byte);
             return;
         }
 
         memcpy(block_copy, block, 8);
-        if(vag_aut64_decrypt(block_copy, 0) && vag_button_valid(block_copy)) {
+        if(vag_aut64_decrypt(block_copy, 0) && vag_button_exact(block_copy, dispatch_byte)) {
             instance->key_idx = 0;
             vag_fill_from_decrypted(instance, block_copy, dispatch_byte);
             return;
@@ -341,7 +328,7 @@ static void vag_parse_data(SubGhzProtocolDecoderVAG* instance) {
             if(!vag_aut64_decrypt(block_copy, 2)) {
                 break;
             }
-            if(!vag_button_matches(block_copy, dispatch_byte)) {
+            if(!vag_button_exact(block_copy, dispatch_byte)) {
                 break;
             }
             instance->key_idx = 2;

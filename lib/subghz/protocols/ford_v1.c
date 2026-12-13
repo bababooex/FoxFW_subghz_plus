@@ -818,8 +818,13 @@ SubGhzProtocolStatus
         instance->generic.data = k1;
         instance->data2 = k2;
 
-        instance->encryption_supported =
-            (extract_ok && (plain9_tmp[3] == raw[5]) && (plain9_tmp[4] == raw[6])) ? 1 : 0;
+        // extract_ok already means a valid plain9 was found - either via the strict cleartext
+        // match (plain9_tmp[3]==raw[5] && plain9_tmp[4]==raw[6]) or via the rolling-code encode
+        // round-trip (ford_v1_plain_from_air), which doesn't satisfy that same equality. Re-
+        // checking it here wrongly marked a reloaded rolling-code capture as "encryption not
+        // supported", which also hides its Btn/Cnt in get_string even though they were read
+        // correctly from the file's own Serial/Btn/Cnt fields below.
+        instance->encryption_supported = extract_ok ? 1 : 0;
 
         memcpy(instance->raw_bytes, raw, FORD_V1_DATA_BYTES);
 

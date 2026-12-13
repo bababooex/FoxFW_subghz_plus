@@ -111,8 +111,7 @@ static void vag_tea_decrypt(uint32_t* v0, uint32_t* v1, const uint32_t* key_sche
 static void vag_tea_encrypt(uint32_t* v0, uint32_t* v1, const uint32_t* key_schedule);
 static bool vag_dispatch_type_1_2(uint8_t dispatch);
 static bool vag_dispatch_type_3_4(uint8_t dispatch);
-static bool vag_button_valid(const uint8_t* dec);
-static bool vag_button_matches(const uint8_t* dec, uint8_t dispatch_byte);
+static bool vag_button_exact(const uint8_t* dec, uint8_t dispatch_byte);
 static void vag_fill_from_decrypted(
     SubGhzProtocolDecoderVAG* instance,
     const uint8_t* dec,
@@ -125,6 +124,7 @@ static uint8_t vag_btn_to_byte(uint8_t btn, uint8_t vag_type);
 static void vag_encoder_build_type1(SubGhzProtocolEncoderVAG* instance);
 static void vag_encoder_build_type2(SubGhzProtocolEncoderVAG* instance);
 static void vag_encoder_build_type3_4(SubGhzProtocolEncoderVAG* instance);
+static uint32_t vag_counter_step_of(uint8_t vag_type, uint8_t key_idx);
 
 static void protocol_vag_load_keys(void) {
     if(protocol_vag_keys_loaded >= 0) {
@@ -194,30 +194,10 @@ static bool vag_dispatch_type_3_4(uint8_t dispatch) {
     return (dispatch == 0x2B || dispatch == 0x1D || dispatch == 0x47);
 }
 
-static bool vag_button_valid(const uint8_t* dec) {
-    uint8_t dec_byte = dec[7];
-    uint8_t dec_btn = (dec_byte >> 4) & 0xF;
-
-    if(dec_btn == 1 || dec_btn == 2 || dec_btn == 4) {
-        return true;
-    }
-    if(dec_byte == 0) {
-        return true;
-    }
-    return false;
-}
-
-static bool vag_button_matches(const uint8_t* dec, uint8_t dispatch_byte) {
+/* KAT's key check - see the matching comment in lib/subghz/protocols/vag.c. */
+static bool vag_button_exact(const uint8_t* dec, uint8_t dispatch_byte) {
     uint8_t expected_btn = (dispatch_byte >> 4) & 0xF;
-    uint8_t dec_btn = (dec[7] >> 4) & 0xF;
-
-    if(dec_btn == expected_btn) {
-        return true;
-    }
-    if(dec[7] == 0 && expected_btn == 2) {
-        return true;
-    }
-    return false;
+    return (dec[7] == (uint8_t)(expected_btn << 4)) || (dec[7] == 0 && expected_btn == 2);
 }
 
 static void vag_fill_from_decrypted(
@@ -293,7 +273,7 @@ static void vag_parse_data(SubGhzProtocolDecoderVAG* instance) {
                     continue;
                 }
 
-                if(vag_button_valid(block_copy)) {
+                if(vag_button_exact(block_copy, dispatch_byte)) {
                     instance->serial = ((uint32_t)block_copy[0] << 24) |
                                        ((uint32_t)block_copy[1] << 16) |
                                        ((uint32_t)block_copy[2] << 8) | (uint32_t)block_copy[3];
@@ -336,7 +316,7 @@ static void vag_parse_data(SubGhzProtocolDecoderVAG* instance) {
                 tea_dec[6] = (uint8_t)(v1 >> 8);
                 tea_dec[7] = (uint8_t)(v1);
 
-                if(!vag_button_matches(tea_dec, dispatch_byte)) {
+                if(!vag_button_exact(tea_dec, dispatch_byte)) {
                     break;
                 }
 
@@ -352,7 +332,7 @@ static void vag_parse_data(SubGhzProtocolDecoderVAG* instance) {
         uint8_t block_copy[8];
 
         memcpy(block_copy, block, 8);
-        if(vag_aut64_decrypt(block_copy, 2) && vag_button_valid(block_copy)) {
+        if(vag_aut64_decrypt(block_copy, 2) && vag_button_exact(block_copy, dispatch_byte)) {
             instance->vag_type = 4;
             instance->key_idx = 2;
             vag_fill_from_decrypted(instance, block_copy, dispatch_byte);
@@ -360,14 +340,14 @@ static void vag_parse_data(SubGhzProtocolDecoderVAG* instance) {
         }
 
         memcpy(block_copy, block, 8);
-        if(vag_aut64_decrypt(block_copy, 1) && vag_button_valid(block_copy)) {
+        if(vag_aut64_decrypt(block_copy, 1) && vag_button_exact(block_copy, dispatch_byte)) {
             instance->key_idx = 1;
             vag_fill_from_decrypted(instance, block_copy, dispatch_byte);
             return;
         }
 
         memcpy(block_copy, block, 8);
-        if(vag_aut64_decrypt(block_copy, 0) && vag_button_valid(block_copy)) {
+        if(vag_aut64_decrypt(block_copy, 0) && vag_button_exact(block_copy, dispatch_byte)) {
             instance->key_idx = 0;
             vag_fill_from_decrypted(instance, block_copy, dispatch_byte);
             return;
@@ -386,7 +366,7 @@ static void vag_parse_data(SubGhzProtocolDecoderVAG* instance) {
             if(!vag_aut64_decrypt(block_copy, 2)) {
                 break;
             }
-            if(!vag_button_matches(block_copy, dispatch_byte)) {
+            if(!vag_button_exact(block_copy, dispatch_byte)) {
                 break;
             }
             instance->key_idx = 2;
@@ -412,6 +392,18 @@ static bool vag_aut64_encrypt(uint8_t* block, int key_index) {
     }
     aut64_encrypt(*key, block);
     return true;
+}
+
+/* How far one button press moves a fob's 24-bit counter. Measured press by press on real
+ * captures (KAT project, IMPORTS/vag): the Audi A3-family Type 3 fobs (AUT64 key 0 or 1 - the
+ * decoder reports a frame under key 2 as Type 4) step the counter by 3 per press, independent of
+ * the button; every other type (Type 1, Type 2/XTEA, and Type 4 under key 2) steps by 1. Using a
+ * flat +1 for an A3 fob desyncs its counter from the real remote after one press. */
+static uint32_t vag_counter_step_of(uint8_t vag_type, uint8_t key_idx) {
+    if(vag_type == 3 && (key_idx == 0 || key_idx == 1)) {
+        return 3;
+    }
+    return 1;
 }
 
 static uint8_t vag_get_dispatch_byte(uint8_t btn, uint8_t vag_type) {
@@ -699,8 +691,16 @@ static void vag_encoder_build_type3_4(SubGhzProtocolEncoderVAG* instance) {
     uint64_t key1 = ((uint64_t)instance->key1_high << 32) | instance->key1_low;
     uint16_t key2 = (uint16_t)(instance->key2_low & 0xFFFF);
 
+    /* Real Type 3/4 fobs send a much longer preamble than this upload used to (45 pairs, ~45ms,
+     * 10ms gap - a Flipper re-decodes that, but a car's receiver never wakes/arms for it, which
+     * is the long-standing "VAG won't open on a Flipper"). Measured on real captures: an Audi
+     * A3-family Type 3 fob (key 0/1) sends 126 pairs (~126ms); a Type 4 fob (key 2, Golf4 era)
+     * sends 46; both repeat ~1ms apart, not 10ms. */
+    bool a3_family = (instance->vag_type == 3 && (key_idx == 0 || key_idx == 1));
+    int preamble_pairs = a3_family ? 126 : 46;
+
     for(int repeat = 0; repeat < 2; repeat++) {
-        for(int i = 0; i < 45; i++) {
+        for(int i = 0; i < preamble_pairs; i++) {
             upload[index++] = level_duration_make(true, 500);
             upload[index++] = level_duration_make(false, 500);
         }
@@ -735,7 +735,7 @@ static void vag_encoder_build_type3_4(SubGhzProtocolEncoderVAG* instance) {
             }
         }
 
-        upload[index++] = level_duration_make(false, 10000);
+        upload[index++] = level_duration_make(false, 1000);
     }
 
     instance->size_upload = index;
@@ -883,13 +883,16 @@ SubGhzProtocolStatus
         uint8_t new_btn = vag_custom_to_btn(selected_custom, instance->btn);
         instance->btn = new_btn;
 
+        /* A3-family Type 3 fobs (key 0/1) step their counter by 3 a press, everything else by 1
+         * (see vag_counter_step_of) - a flat +1 desyncs the A3's counter from the real remote. */
+        uint32_t step = vag_counter_step_of(instance->vag_type, instance->key_idx);
         uint32_t mult = furi_hal_subghz_get_rolling_counter_mult();
-        instance->cnt = (instance->cnt + mult) & 0xFFFFFF;
+        if(mult == 0) mult = 1;
+        instance->cnt = (instance->cnt + step * mult) & 0xFFFFFF;
 
-        uint8_t type_byte = (uint8_t)(instance->key1_high >> 24);
-        if(instance->vag_type == 1 && type_byte == 0x00) {
-            instance->vag_type = 2;
-        }
+        /* Real Type 1 captures with type_byte 0x00 (e.g. Passat fobs) genuinely speak Type 1,
+         * AUT64-encrypted - they are not a Type 2/XTEA fob, so this used to wrongly convert them
+         * and transmit an XTEA frame the car never taught itself to open with. */
 
         switch(instance->vag_type) {
         case 1:
