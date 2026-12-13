@@ -62,10 +62,3 @@ SubGhzProtocolStatus subghz_protocol_decoder_doorbell32_serialize(
  */
 SubGhzProtocolStatus
     subghz_protocol_decoder_doorbell32_deserialize(void* context, FlipperFormat* flipper_format);
-
-/**
- * Getting a textual representation of the received data.
- * @param context Pointer to a SubGhzProtocolDecoderDoorbell32 instance
- * @param output Resulting text
- */
-void subghz_protocol_decoder_doorbell32_get_string(void* context, FuriString* output);

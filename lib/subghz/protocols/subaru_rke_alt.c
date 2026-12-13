@@ -1,9 +1,9 @@
 #include "subaru_rke_alt.h"
 
+#include "common.h"
 #include "../blocks/decoder.h"
 #include "../blocks/generic.h"
 #include "../blocks/math.h"
-#include "decode_plugin.h"
 
 #include <furi.h>
 #include <stdlib.h>
@@ -58,6 +58,8 @@ struct SubGhzProtocolDecoderSubaruRkeAlt {
     bool valid;
 };
 
+SUBGHZ_ASSERT_DECODER_COMMON_LAYOUT(SubGhzProtocolDecoderSubaruRkeAlt);
+
 static uint8_t subaru_alt_checksum(uint32_t id, uint8_t ctr, uint8_t btn) {
     uint8_t c = 0;
     for(int i = 0; i < 4; i++) c ^= (id >> (i * 8)) & 0xFFu;
@@ -85,7 +87,7 @@ const SubGhzProtocolDecoder subghz_protocol_subaru_rke_alt_decoder = {
     .get_hash_data = subghz_protocol_decoder_subaru_rke_alt_get_hash_data,
     .serialize = subghz_protocol_decoder_subaru_rke_alt_serialize,
     .deserialize = subghz_protocol_decoder_subaru_rke_alt_deserialize,
-    .get_string = subghz_protocol_decoder_subaru_rke_alt_get_string,
+    .get_string = subghz_protocol_decoder_common_get_string,
 };
 
 const SubGhzProtocolEncoder subghz_protocol_subaru_rke_alt_encoder = {
@@ -237,11 +239,4 @@ SubGhzProtocolStatus subghz_protocol_decoder_subaru_rke_alt_deserialize(
     instance->bit_count = (uint8_t)SUBARU_ALT_BITS;
     subaru_alt_extract_fields(instance);
     return SubGhzProtocolStatusOk;
-}
-
-void subghz_protocol_decoder_subaru_rke_alt_get_string(void* context, FuriString* output) {
-    furi_check(context);
-    SubGhzProtocolDecoderSubaruRkeAlt* instance = context;
-    const SubGhzDecodeInput input = {.decoder = context, .generic = &instance->generic};
-    subghz_decode_plugin_get_string(instance->generic.protocol_name, &input, output);
 }

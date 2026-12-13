@@ -6,7 +6,6 @@
 #include "../blocks/math.h"
 #include "common.h"
 #include "../encode_plugin.h"
-#include "decode_plugin.h"
 
 #define TAG "SubGhzProtocolDoorbell32"
 
@@ -59,7 +58,7 @@ const SubGhzProtocolDecoder subghz_protocol_doorbell32_decoder = {
     .get_hash_data = subghz_protocol_decoder_common_get_hash_data,
     .serialize = subghz_protocol_decoder_doorbell32_serialize,
     .deserialize = subghz_protocol_decoder_doorbell32_deserialize,
-    .get_string = subghz_protocol_decoder_doorbell32_get_string,
+    .get_string = subghz_protocol_decoder_common_get_string,
 };
 
 static const SubGhzEncoderExternal subghz_protocol_doorbell32_encoder_ext = SUBGHZ_ENCODER_EXTERNAL("enc_doorbell32");
@@ -167,15 +166,4 @@ SubGhzProtocolStatus
         subghz_protocol_doorbell32_const.min_count_bit_for_found);
 }
 
-void subghz_protocol_decoder_doorbell32_get_string(void* context, FuriString* output) {
-    SubGhzProtocolDecoderDoorbell32* instance = context;
-    const SubGhzDecodeInput input = {
-        .decoder = context,
-        .generic = &instance->generic,
-        .extra = NULL,
-        .extra_count = 0,
-        .aux = NULL,
-    };
-    subghz_decode_plugin_get_string(instance->generic.protocol_name, &input, output);
-}
 

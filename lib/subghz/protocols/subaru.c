@@ -2,6 +2,7 @@
 
 #include "common.h"
 #include "../encode_plugin.h"
+#include "decode_plugin.h"
 
 #include "../blocks/const.h"
 #include "../blocks/decoder.h"
@@ -57,11 +58,6 @@ typedef enum {
     SubaruDecoderStepFoundSync,
     SubaruDecoderStepSaveDuration,
 } SubaruDecoderStep;
-
-static const char* subaru_get_button_name(uint8_t btn) {
-    static const char* const names[4] = {"Lock", "Unlock", "Trunk", "Panic"};
-    return names[btn & 0x03];
-}
 
 static void subaru_u64_to_bytes_be(uint64_t data, uint8_t bytes[8]) {
     for(size_t i = 0; i < 8; i++) {
@@ -311,36 +307,12 @@ SubGhzProtocolStatus
 void subghz_protocol_decoder_subaru_get_string(void* context, FuriString* output) {
     furi_assert(context);
     SubGhzProtocolDecoderSubaru* instance = context;
-
-    subghz_block_generic_global.btn_is_available = true;
-    subghz_block_generic_global.cnt_is_available = true;
-    subghz_block_generic_global.btn_length_bit = 4;
-    subghz_block_generic_global.cnt_length_bit = 16;
-    subghz_block_generic_global.current_btn = instance->generic.btn;
-    subghz_block_generic_global.current_cnt = instance->generic.cnt;
-    if(subghz_custom_btn_get_original() == 0) {
-        subghz_custom_btn_set_original(instance->generic.btn);
-    }
-    subghz_custom_btn_set_max(4);
-
-    uint8_t b[8];
-    subaru_u64_to_bytes_be(instance->generic.data, b);
-    (void)subaru_decode_fields_exact(b, &instance->serial, &instance->btn, &instance->cnt);
-    instance->key = instance->generic.data;
-    instance->generic.serial = instance->serial;
-    instance->generic.btn = instance->btn;
-    instance->generic.cnt = instance->cnt;
-
-    furi_string_cat_printf(
-        output,
-        "%s %dbit\r\n"
-        "Key:%016llX\r\n"
-        "Sn:%06lX Btn:%02X [%s]\r\nCnt:%04lX\r\n",
-        instance->generic.protocol_name,
-        instance->generic.data_count_bit,
-        (unsigned long long)instance->generic.data,
-        (unsigned long)instance->serial,
-        instance->btn,
-        subaru_get_button_name(instance->btn),
-        (unsigned long)instance->cnt);
+    const SubGhzDecodeInput input = {
+        .decoder = context,
+        .generic = &instance->generic,
+        .extra = NULL,
+        .extra_count = 0,
+        .aux = NULL,
+    };
+    subghz_decode_plugin_get_string(instance->generic.protocol_name, &input, output);
 }

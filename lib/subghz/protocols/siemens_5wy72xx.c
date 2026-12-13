@@ -1,8 +1,8 @@
 #include "siemens_5wy72xx.h"
+#include "common.h"
 #include "../blocks/decoder.h"
 #include "../blocks/generic.h"
 #include "../blocks/math.h"
-#include "decode_plugin.h"
 #include <lib/toolbox/manchester_decoder.h>
 
 #include <furi.h>
@@ -63,6 +63,8 @@ struct SubGhzProtocolDecoderSiemens5wy72xx {
     uint8_t encrypted[4]; /* the undecrypted 32-bit payload, for display only */
 };
 
+SUBGHZ_ASSERT_DECODER_COMMON_LAYOUT(SubGhzProtocolDecoderSiemens5wy72xx);
+
 const SubGhzProtocolDecoder subghz_protocol_siemens_5wy72xx_decoder = {
     .alloc = subghz_protocol_decoder_siemens_5wy72xx_alloc,
     .free = subghz_protocol_decoder_siemens_5wy72xx_free,
@@ -71,7 +73,7 @@ const SubGhzProtocolDecoder subghz_protocol_siemens_5wy72xx_decoder = {
     .get_hash_data = subghz_protocol_decoder_siemens_5wy72xx_get_hash_data,
     .serialize = subghz_protocol_decoder_siemens_5wy72xx_serialize,
     .deserialize = subghz_protocol_decoder_siemens_5wy72xx_deserialize,
-    .get_string = subghz_protocol_decoder_siemens_5wy72xx_get_string,
+    .get_string = subghz_protocol_decoder_common_get_string,
 };
 
 /* Decode-only, as rtl_433. */
@@ -232,11 +234,4 @@ SubGhzProtocolStatus subghz_protocol_decoder_siemens_5wy72xx_deserialize(
     instance->generic.cnt = ((uint32_t)b[5] << 8) | b[6];
     memset(instance->encrypted, 0, sizeof(instance->encrypted));
     return SubGhzProtocolStatusOk;
-}
-
-void subghz_protocol_decoder_siemens_5wy72xx_get_string(void* context, FuriString* output) {
-    furi_check(context);
-    SubGhzProtocolDecoderSiemens5wy72xx* instance = context;
-    const SubGhzDecodeInput input = {.decoder = context, .generic = &instance->generic};
-    subghz_decode_plugin_get_string(instance->generic.protocol_name, &input, output);
 }

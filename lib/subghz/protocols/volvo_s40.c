@@ -1,7 +1,7 @@
 #include "volvo_s40.h"
+#include "common.h"
 #include "../blocks/decoder.h"
 #include "../blocks/generic.h"
-#include "decode_plugin.h"
 
 #include <furi.h>
 #include <stdlib.h>
@@ -77,6 +77,8 @@ struct SubGhzProtocolDecoderVolvoS40 {
     size_t pairs;
 };
 
+SUBGHZ_ASSERT_DECODER_COMMON_LAYOUT(SubGhzProtocolDecoderVolvoS40);
+
 static uint8_t volvo_s40_reverse_bits8(uint8_t v) {
     uint8_t r = 0;
     for(int i = 0; i < 8; i++) {
@@ -135,7 +137,7 @@ const SubGhzProtocolDecoder subghz_protocol_volvo_s40_decoder = {
     .get_hash_data = subghz_protocol_decoder_volvo_s40_get_hash_data,
     .serialize = subghz_protocol_decoder_volvo_s40_serialize,
     .deserialize = subghz_protocol_decoder_volvo_s40_deserialize,
-    .get_string = subghz_protocol_decoder_volvo_s40_get_string,
+    .get_string = subghz_protocol_decoder_common_get_string,
 };
 
 /* Decode-only - see the file header's "Transmit" note. */
@@ -281,11 +283,4 @@ SubGhzProtocolStatus
     if(!volvo_s40_fields(&instance->generic, instance->generic.data))
         return SubGhzProtocolStatusErrorParserOthers;
     return SubGhzProtocolStatusOk;
-}
-
-void subghz_protocol_decoder_volvo_s40_get_string(void* context, FuriString* output) {
-    furi_check(context);
-    SubGhzProtocolDecoderVolvoS40* instance = context;
-    const SubGhzDecodeInput input = {.decoder = context, .generic = &instance->generic};
-    subghz_decode_plugin_get_string(instance->generic.protocol_name, &input, output);
 }

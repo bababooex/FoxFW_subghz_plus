@@ -20,4 +20,3 @@ SubGhzProtocolStatus subghz_protocol_decoder_subaru_liberty_gt_serialize(
 SubGhzProtocolStatus subghz_protocol_decoder_subaru_liberty_gt_deserialize(
     void* context,
     FlipperFormat* flipper_format);
-void subghz_protocol_decoder_subaru_liberty_gt_get_string(void* context, FuriString* output);

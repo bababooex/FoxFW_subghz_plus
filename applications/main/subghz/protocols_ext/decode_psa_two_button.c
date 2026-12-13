@@ -1,7 +1,9 @@
-/* decode_psa_two_button.fal : SD get_string for psa_two_button (externalized 2026-12-12). */
+/* decode_psa_two_button.fal : SD get_string for psa_two_button (externalized 2026-12-12; cipher
+ * decode added 2026-12-13). */
 #include "subghz_decode_plugin_desc.h"
 
 #include <lib/subghz/protocols/psa_two_button.h>
+#include <lib/subghz/protocols/psa_two_button_cipher.h>
 #include <lib/subghz/blocks/decoder.h>
 #include <lib/subghz/blocks/generic.h>
 #include <lib/toolbox/manchester_decoder.h>
@@ -27,16 +29,25 @@ static void psa_two_button_decode(const SubGhzDecodeInput* input, FuriString* ou
     const char* name = (btn == 0xC) ? psa_two_button_names[0] :
                        (btn == 0x3) ? psa_two_button_names[1] :
                                       "?";
+    uint16_t counter = 0;
+    bool crc_valid = psa_two_button_cipher_decode(instance->generic.data, &counter);
+
     furi_string_cat_printf(
         output,
         "%s 76bit\r\n"
-        "Btn:%01X %s\r\n"
-        "Code:%016llX\r\n"
-        "Rolling - cipher unknown\r\n",
+        "Sn:%02X Btn:%01X %s\r\n"
+        "Code:%016llX\r\n",
         instance->generic.protocol_name,
+        (unsigned int)instance->generic.serial,
         btn,
         name,
         (unsigned long long)instance->generic.data);
+
+    if(crc_valid) {
+        furi_string_cat_printf(output, "Cnt:%04X [OK]\r\n", counter);
+    } else {
+        furi_string_cat_printf(output, "Cnt:? [replay]\r\n");
+    }
 }
 
 static const SubGhzDecodeEntry decode_psa_two_button_items[] = {

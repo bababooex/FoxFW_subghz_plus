@@ -176,6 +176,7 @@ static const SubGhzDecodeMap subghz_decode_map[] = {
     {.name = "Opel V1", .fal = "decode_opel_v1"},
     /* 2026-12-11: Subaru V1 externalized */
     {.name = "Subaru V1", .fal = "decode_subaru_v1"},
+    {.name = "SUBARU", .fal = "decode_subaru"},
     /* 2026-12-11: Toyota Lexus externalized */
     {.name = "Toyota Lexus", .fal = "decode_toyota_lexus"},
     /* 2026-12-12: Honda V2 externalized */
@@ -223,6 +224,7 @@ static const SubGhzDecodeMap subghz_decode_map[] = {
     {.name = "Kia Forte", .fal = "decode_kia_forte"},
     {.name = "Kia Mobis", .fal = "decode_kia_mobis"},
     {.name = "Lexus UX", .fal = "decode_lexus_ux"},
+    {.name = "BMW FZV", .fal = "decode_bmw_fzv"},
     {.name = "Mazda V3 (unverified)", .fal = "decode_mazda_v3"},
     {.name = "Prastel", .fal = "decode_prastel"},
     {.name = "PSA 2-Button", .fal = "decode_psa_two_button"},

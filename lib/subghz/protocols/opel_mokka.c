@@ -5,7 +5,6 @@
 #include <lib/subghz/blocks/generic.h>
 #include <lib/subghz/blocks/math.h>
 #include "common.h"
-#include "decode_plugin.h"
 
 #define TAG "OpelMokka"
 
@@ -198,16 +197,6 @@ SubGhzProtocolStatus
     return status;
 }
 
-void subghz_protocol_decoder_opel_mokka_get_string(void* context, FuriString* output) {
-    furi_check(context);
-    SubGhzProtocolDecoderOpelMokka* instance = context;
-    const SubGhzDecodeInput input = {
-        .decoder = context,
-        .generic = &instance->generic,
-    };
-    subghz_decode_plugin_get_string(instance->generic.protocol_name, &input, output);
-}
-
 const SubGhzProtocolDecoder subghz_protocol_opel_mokka_decoder = {
     .alloc = subghz_protocol_decoder_opel_mokka_alloc,
     .free = subghz_protocol_decoder_opel_mokka_free,
@@ -216,7 +205,7 @@ const SubGhzProtocolDecoder subghz_protocol_opel_mokka_decoder = {
     .get_hash_data = subghz_protocol_decoder_common_get_hash_data,
     .serialize = subghz_protocol_decoder_opel_mokka_serialize,
     .deserialize = subghz_protocol_decoder_opel_mokka_deserialize,
-    .get_string = subghz_protocol_decoder_opel_mokka_get_string,
+    .get_string = subghz_protocol_decoder_common_get_string,
 };
 
 static const SubGhzEncoderExternal subghz_protocol_opel_mokka_encoder_ext =

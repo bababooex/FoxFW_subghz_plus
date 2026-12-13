@@ -1,6 +1,5 @@
 #include "subaru_liberty_gt.h"
 #include "common.h"
-#include "decode_plugin.h"
 #include "../encode_plugin.h"
 #include "../blocks/const.h"
 #include "../blocks/decoder.h"
@@ -46,7 +45,7 @@ const SubGhzProtocolDecoder subghz_protocol_subaru_liberty_gt_decoder = {
     .get_hash_data = subghz_protocol_decoder_subaru_liberty_gt_get_hash_data,
     .serialize = subghz_protocol_decoder_subaru_liberty_gt_serialize,
     .deserialize = subghz_protocol_decoder_subaru_liberty_gt_deserialize,
-    .get_string = subghz_protocol_decoder_subaru_liberty_gt_get_string,
+    .get_string = subghz_protocol_decoder_common_get_string,
 };
 
 static const SubGhzEncoderExternal subghz_protocol_subaru_liberty_gt_encoder_ext =
@@ -191,13 +190,4 @@ SubGhzProtocolStatus subghz_protocol_decoder_subaru_liberty_gt_deserialize(
         for(int i = 0; i < 8; i++) instance->data_lo = (instance->data_lo << 8) | frame[8 + i];
     }
     return ret;
-}
-
-void subghz_protocol_decoder_subaru_liberty_gt_get_string(void* context, FuriString* output) {
-    furi_assert(context);
-    SubGhzProtocolDecoderSubaruLibertyGt* instance = context;
-    const SubGhzDecodeInput input = {
-        .generic = &instance->generic,
-    };
-    subghz_decode_plugin_get_string(instance->generic.protocol_name, &input, output);
 }

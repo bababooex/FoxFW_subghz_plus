@@ -8,7 +8,7 @@ const SubGhzProtocol* const subghz_protocol_registry_items[] = {
     &subghz_protocol_keeloq,
     //raws - dont remove, otherwise furi_check_failed
     &subghz_protocol_raw,
-    //&subghz_protocol_bin_raw, // disabled: flash budget; subghz_scene_receiver.c no longer furi_check()'s its absence
+    //&subghz_protocol_bin_raw, // disabled: flash budget; subghz_scene_receiver.c no longer furi_check()'s its absence; not in the requested garage list
 
     //garage + home automation
     &subghz_protocol_princeton,
@@ -17,12 +17,12 @@ const SubGhzProtocol* const subghz_protocol_registry_items[] = {
     &subghz_protocol_chamb_code,
     &subghz_protocol_linear,
     &subghz_protocol_ansonic,
-    //&subghz_protocol_smc5326, // measured: reverted, final gate batch didn't fully fit
+    &subghz_protocol_smc5326, // re-enabled 2026-12-13: retry after further externalization freed flash
     &subghz_protocol_holtek_th12x,
     &subghz_protocol_gate_tx,
     &subghz_protocol_marantec24,
     &subghz_protocol_legrand,
-    //&subghz_protocol_clemsa, // measured: reverted, final gate batch didn't fully fit
+    &subghz_protocol_clemsa, // re-enabled 2026-12-13: retry after further externalization freed flash
     &subghz_protocol_bett,
     &subghz_protocol_megacode,
     &subghz_protocol_doitrand,
@@ -44,7 +44,7 @@ const SubGhzProtocol* const subghz_protocol_registry_items[] = {
     &subghz_protocol_code_alarm,
     &subghz_protocol_dickert_mahs,
     &subghz_protocol_ditec_gol4,
-    //&subghz_protocol_dooya, // measured: reverted, final gate batch didn't fully fit
+    &subghz_protocol_dooya, // re-enabled 2026-12-13: retry after further externalization freed flash
     &subghz_protocol_faac_slh,
     &subghz_protocol_hay21,
     &subghz_protocol_holtek,
@@ -71,7 +71,7 @@ const SubGhzProtocol* const subghz_protocol_registry_items[] = {
     &subghz_protocol_treadmill37,
     &subghz_protocol_urmet,
     &subghz_protocol_keyfinder2,
-    //&subghz_protocol_doorbell32, // measured: reverted, final gate batch didn't fully fit
+    &subghz_protocol_doorbell32, // re-enabled 2026-12-13: retry after further externalization freed flash
     &subghz_protocol_cardin_s508,
     &subghz_protocol_prastel,
     &subghz_protocol_hormann_bisecur,
@@ -79,18 +79,22 @@ const SubGhzProtocol* const subghz_protocol_registry_items[] = {
     &subghz_protocol_faac_tm,
     &subghz_protocol_freezer,
     &subghz_protocol_cardin_s466,
+    &subghz_protocol_rojaflex,
+    &subghz_protocol_sti3353,
+    &subghz_protocol_telecrane,
+    &subghz_protocol_belkorn,
     //cars
     &subghz_protocol_opel_v1,
     &subghz_protocol_bmw_cas4,
     &subghz_protocol_alps_rke,
     //&subghz_protocol_fiat_marelli,
     //&subghz_protocol_psa2,
-    &subghz_protocol_mazda_infinity,
+    //&subghz_protocol_mazda_infinity,
     &subghz_protocol_mercedes,
     &subghz_protocol_mic6sc2,
     // &subghz_protocol_land_rover_v0, // disabled: KAT says this is actually Honda V2 (below)
     &subghz_protocol_honda_v2,
-    &subghz_protocol_hundai,
+    //&subghz_protocol_hundai,
     &subghz_protocol_audi,
     &subghz_protocol_nidec_rke,
     &subghz_protocol_vag,
@@ -98,7 +102,7 @@ const SubGhzProtocol* const subghz_protocol_registry_items[] = {
     &subghz_protocol_ford_v0,
     &subghz_protocol_fiat_spa,
     &subghz_protocol_subaru,
-    &subghz_protocol_mazda_siemens,
+    //&subghz_protocol_mazda_siemens,
     &subghz_protocol_kia_v0,
     &subghz_protocol_kia_v1,
     &subghz_protocol_kia_v2,
@@ -122,6 +126,7 @@ const SubGhzProtocol* const subghz_protocol_registry_items[] = {
     &subghz_protocol_renault_v4,
     &subghz_protocol_audi_v2,
     &subghz_protocol_audi_v3,
+    &subghz_protocol_bmw_fzv, /* shares Nissan V0's physical layer; registered ahead of it */
     &subghz_protocol_nissan_v0,
     &subghz_protocol_vag_polo,
     &subghz_protocol_chevrolet_v0,
@@ -199,14 +204,8 @@ const SubGhzProtocol* const subghz_protocol_registry_items[] = {
     &subghz_protocol_toyota_lexus,
     &subghz_protocol_mercedes_v0,
     &subghz_protocol_subaru_v1,
-    //ported from FoxFW/flipperzero-firmware (2026-12-12)
-    //&subghz_protocol_opel_mokka, // measured: doesn't fit in current margin
-    &subghz_protocol_rojaflex,
-    &subghz_protocol_sti3353,
     &subghz_protocol_subaru_liberty_gt,
     &subghz_protocol_bmw_v4,
-    &subghz_protocol_telecrane,
-    &subghz_protocol_belkorn,
 };
 
 const SubGhzProtocolRegistry subghz_protocol_registry = {

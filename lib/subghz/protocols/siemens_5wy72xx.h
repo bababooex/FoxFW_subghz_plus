@@ -26,4 +26,3 @@ SubGhzProtocolStatus subghz_protocol_decoder_siemens_5wy72xx_serialize(
 SubGhzProtocolStatus subghz_protocol_decoder_siemens_5wy72xx_deserialize(
     void* context,
     FlipperFormat* flipper_format);
-void subghz_protocol_decoder_siemens_5wy72xx_get_string(void* context, FuriString* output);

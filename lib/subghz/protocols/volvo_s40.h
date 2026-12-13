@@ -26,4 +26,3 @@ SubGhzProtocolStatus subghz_protocol_decoder_volvo_s40_serialize(
     SubGhzRadioPreset* preset);
 SubGhzProtocolStatus
     subghz_protocol_decoder_volvo_s40_deserialize(void* context, FlipperFormat* flipper_format);
-void subghz_protocol_decoder_volvo_s40_get_string(void* context, FuriString* output);

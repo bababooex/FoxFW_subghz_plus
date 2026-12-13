@@ -18,4 +18,3 @@ SubGhzProtocolStatus subghz_protocol_decoder_opel_mokka_serialize(
     SubGhzRadioPreset* preset);
 SubGhzProtocolStatus
     subghz_protocol_decoder_opel_mokka_deserialize(void* context, FlipperFormat* flipper_format);
-void subghz_protocol_decoder_opel_mokka_get_string(void* context, FuriString* output);

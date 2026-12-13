@@ -3,9 +3,11 @@
 #include "base.h"
 
 // PSA 2-Button - a two-button Valeo flip key for Citroen/Peugeot: 76-bit
-// Manchester frame (a fixed byte, a button nibble, a 64-bit code of
-// unknown cipher). Decode only. Not the same protocol as our psa.c/psa2.c
-// (80-bit TEA/XOR frame). See psa_two_button.c for the source.
+// Manchester frame (a fixed header byte, a button nibble, a 64-bit rolling
+// code under a PSA "older code" cipher of its own - see
+// psa_two_button_cipher.h). Encode replays the captured code, or sends the
+// next one when the table deciphers it. Not the same protocol as our
+// psa.c/psa2.c (80-bit TEA/XOR frame). See psa_two_button.c for the source.
 #define SUBGHZ_PROTOCOL_PSA_TWO_BUTTON_NAME "PSA 2-Button"
 
 typedef struct SubGhzProtocolDecoderPsaTwoButton SubGhzProtocolDecoderPsaTwoButton;

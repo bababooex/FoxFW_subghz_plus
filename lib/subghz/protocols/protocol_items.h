@@ -221,6 +221,7 @@
 #include "opel_rolling.h"
 #include "suzuki_ts002.h"
 #include "lexus_ux.h"
+#include "bmw_fzv.h"
 #include "isuzu_static.h"
 #include "isuzu_rolling.h"
 

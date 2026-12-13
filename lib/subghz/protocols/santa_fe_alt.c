@@ -1,9 +1,9 @@
 #include "santa_fe_alt.h"
 
+#include "common.h"
 #include "../blocks/decoder.h"
 #include "../blocks/generic.h"
 #include "../blocks/math.h"
-#include "decode_plugin.h"
 
 #include <furi.h>
 #include <stdlib.h>
@@ -47,6 +47,8 @@ struct SubGhzProtocolDecoderSantaFeAlt {
     bool valid;
 };
 
+SUBGHZ_ASSERT_DECODER_COMMON_LAYOUT(SubGhzProtocolDecoderSantaFeAlt);
+
 static uint8_t sfe_alt_crc8(const uint8_t* data, uint32_t len) {
     uint8_t crc = 0xFFu;
     for(uint32_t i = 0; i < len; i++) {
@@ -82,7 +84,7 @@ const SubGhzProtocolDecoder subghz_protocol_santa_fe_alt_decoder = {
     .get_hash_data = subghz_protocol_decoder_santa_fe_alt_get_hash_data,
     .serialize = subghz_protocol_decoder_santa_fe_alt_serialize,
     .deserialize = subghz_protocol_decoder_santa_fe_alt_deserialize,
-    .get_string = subghz_protocol_decoder_santa_fe_alt_get_string,
+    .get_string = subghz_protocol_decoder_common_get_string,
 };
 
 const SubGhzProtocolEncoder subghz_protocol_santa_fe_alt_encoder = {
@@ -250,11 +252,4 @@ SubGhzProtocolStatus subghz_protocol_decoder_santa_fe_alt_deserialize(
     instance->decoder.decode_count_bit = (uint8_t)SFE_ALT_BITS;
     sfe_alt_extract_fields(instance);
     return SubGhzProtocolStatusOk;
-}
-
-void subghz_protocol_decoder_santa_fe_alt_get_string(void* context, FuriString* output) {
-    furi_check(context);
-    SubGhzProtocolDecoderSantaFeAlt* instance = context;
-    const SubGhzDecodeInput input = {.decoder = context, .generic = &instance->generic};
-    subghz_decode_plugin_get_string(instance->generic.protocol_name, &input, output);
 }

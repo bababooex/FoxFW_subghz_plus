@@ -24,4 +24,3 @@ SubGhzProtocolStatus subghz_protocol_decoder_santa_fe_alt_serialize(
 SubGhzProtocolStatus subghz_protocol_decoder_santa_fe_alt_deserialize(
     void* context,
     FlipperFormat* flipper_format);
-void subghz_protocol_decoder_santa_fe_alt_get_string(void* context, FuriString* output);

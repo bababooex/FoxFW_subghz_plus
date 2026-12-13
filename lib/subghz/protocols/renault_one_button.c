@@ -1,8 +1,8 @@
 #include "renault_one_button.h"
+#include "common.h"
 #include "../blocks/decoder.h"
 #include "../blocks/generic.h"
 #include "../blocks/math.h"
-#include "decode_plugin.h"
 
 #include <furi.h>
 #include <string.h>
@@ -79,6 +79,8 @@ struct SubGhzProtocolDecoderRenaultOneButton {
     int8_t bits_scratch[RENAULT_ONE_BUTTON_HALVES_CAP / 2u];
 };
 
+SUBGHZ_ASSERT_DECODER_COMMON_LAYOUT(SubGhzProtocolDecoderRenaultOneButton);
+
 const SubGhzProtocolDecoder subghz_protocol_renault_one_button_decoder = {
     .alloc = subghz_protocol_decoder_renault_one_button_alloc,
     .free = subghz_protocol_decoder_renault_one_button_free,
@@ -87,7 +89,7 @@ const SubGhzProtocolDecoder subghz_protocol_renault_one_button_decoder = {
     .get_hash_data = subghz_protocol_decoder_renault_one_button_get_hash_data,
     .serialize = subghz_protocol_decoder_renault_one_button_serialize,
     .deserialize = subghz_protocol_decoder_renault_one_button_deserialize,
-    .get_string = subghz_protocol_decoder_renault_one_button_get_string,
+    .get_string = subghz_protocol_decoder_common_get_string,
 };
 
 /* Decode-only - the rolling part can't be continued (no known cipher). */
@@ -292,11 +294,4 @@ SubGhzProtocolStatus subghz_protocol_decoder_renault_one_button_deserialize(
     furi_check(context);
     SubGhzProtocolDecoderRenaultOneButton* instance = context;
     return subghz_block_generic_deserialize_check_count_bit(&instance->generic, flipper_format, 64);
-}
-
-void subghz_protocol_decoder_renault_one_button_get_string(void* context, FuriString* output) {
-    furi_check(context);
-    SubGhzProtocolDecoderRenaultOneButton* instance = context;
-    const SubGhzDecodeInput input = {.decoder = context, .generic = &instance->generic};
-    subghz_decode_plugin_get_string(instance->generic.protocol_name, &input, output);
 }

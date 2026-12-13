@@ -2,6 +2,7 @@
 #include "../blocks/decoder.h"
 #include "../blocks/generic.h"
 #include "../blocks/math.h"
+#include "../encode_plugin.h"
 #include "decode_plugin.h"
 #include <lib/toolbox/manchester_decoder.h>
 
@@ -27,12 +28,14 @@
  * the same way every other Manchester protocol in this tree handles its
  * first edge after a reset.
  *
- * Frame (76 bits): a fixed byte (0xCE in the one key recorded), a 4-bit
- * button nibble (0xC Unlock, 0x3 Lock), then a 64-bit code that changes
- * with every press. KAT could not find a checksum or continue the code
- * (it's not a strong cipher's output - its bytes mix a counter, a check
- * byte and some constant bytes - but which byte is which isn't settled);
- * it's shown here as an opaque hex value.
+ * Frame (76 bits): a header byte (serial, 0xCE on the one key recorded), a
+ * 4-bit button nibble (0xC Unlock, 0x3 Lock), then a 64-bit rolling code.
+ * The code is the PSA "older code" block cipher under a 16-byte table
+ * recovered for this key family (see psa_two_button_cipher.h); deciphered,
+ * it carries a 16-bit press counter and two check bytes. The cipher and the
+ * encoder (replay, or send the next code when the table reads the counter)
+ * are externalized into enc_psa_two_button.fal - this resident decoder only
+ * captures the raw bits.
  */
 
 #define PSA_TWO_BUTTON_TE 207u
@@ -65,22 +68,16 @@ const SubGhzProtocolDecoder subghz_protocol_psa_two_button_decoder = {
     .get_string = subghz_protocol_decoder_psa_two_button_get_string,
 };
 
-/* Decode-only - the cipher is unknown. */
-const SubGhzProtocolEncoder subghz_protocol_psa_two_button_encoder = {
-    .alloc = NULL,
-    .free = NULL,
-    .deserialize = NULL,
-    .stop = NULL,
-    .yield = NULL,
-};
+static const SubGhzEncoderExternal subghz_protocol_psa_two_button_encoder_ext =
+    SUBGHZ_ENCODER_EXTERNAL("enc_psa_two_button");
 
 const SubGhzProtocol subghz_protocol_psa_two_button = {
     .name = SUBGHZ_PROTOCOL_PSA_TWO_BUTTON_NAME,
     .type = SubGhzProtocolTypeStatic,
     .flag = SubGhzProtocolFlag_433 | SubGhzProtocolFlag_AM | SubGhzProtocolFlag_Decodable |
-            SubGhzProtocolFlag_Load | SubGhzProtocolFlag_Save,
+            SubGhzProtocolFlag_Load | SubGhzProtocolFlag_Save | SubGhzProtocolFlag_Send,
     .decoder = &subghz_protocol_psa_two_button_decoder,
-    .encoder = &subghz_protocol_psa_two_button_encoder,
+    .encoder = &subghz_protocol_psa_two_button_encoder_ext.vtable,
 };
 
 /* Reads `len` bits (len <= 64) starting at bit `start`, MSB-first, out of a
@@ -128,10 +125,10 @@ void subghz_protocol_decoder_psa_two_button_feed(void* context, bool level, uint
 
     if(level && duration >= PSA_TWO_BUTTON_END_MIN && duration <= PSA_TWO_BUTTON_END_MAX) {
         if(instance->count == PSA_TWO_BUTTON_BITS) {
-            uint8_t fixed_byte = (uint8_t)psa_two_button_read_bits(instance->frame, 0, 8);
+            uint8_t serial = (uint8_t)psa_two_button_read_bits(instance->frame, 0, 8);
             uint8_t button = (uint8_t)psa_two_button_read_bits(instance->frame, 8, 4);
             uint64_t code = psa_two_button_read_bits(instance->frame, 12, 64);
-            UNUSED(fixed_byte);
+            instance->generic.serial = serial;
             instance->generic.btn = button;
             instance->generic.data = code;
             instance->generic.data_count_bit = 64;
@@ -188,7 +185,19 @@ SubGhzProtocolStatus subghz_protocol_decoder_psa_two_button_serialize(
     SubGhzRadioPreset* preset) {
     furi_check(context);
     SubGhzProtocolDecoderPsaTwoButton* instance = context;
-    return subghz_block_generic_serialize(&instance->generic, flipper_format, preset);
+    SubGhzProtocolStatus ret =
+        subghz_block_generic_serialize(&instance->generic, flipper_format, preset);
+    if(ret != SubGhzProtocolStatusOk) return ret;
+
+    uint32_t serial = instance->generic.serial;
+    flipper_format_rewind(flipper_format);
+    if(!flipper_format_write_uint32(flipper_format, "Serial", &serial, 1))
+        return SubGhzProtocolStatusErrorParserOthers;
+    uint32_t btn = instance->generic.btn;
+    flipper_format_rewind(flipper_format);
+    if(!flipper_format_write_uint32(flipper_format, "Btn", &btn, 1))
+        return SubGhzProtocolStatusErrorParserOthers;
+    return ret;
 }
 
 SubGhzProtocolStatus subghz_protocol_decoder_psa_two_button_deserialize(
@@ -196,7 +205,20 @@ SubGhzProtocolStatus subghz_protocol_decoder_psa_two_button_deserialize(
     FlipperFormat* flipper_format) {
     furi_check(context);
     SubGhzProtocolDecoderPsaTwoButton* instance = context;
-    return subghz_block_generic_deserialize_check_count_bit(&instance->generic, flipper_format, 64);
+    SubGhzProtocolStatus ret =
+        subghz_block_generic_deserialize_check_count_bit(&instance->generic, flipper_format, 64);
+    if(ret != SubGhzProtocolStatusOk) return ret;
+
+    /* Older captures (saved before these fields existed) default to the one recorded header. */
+    uint32_t serial = 0xCE;
+    flipper_format_rewind(flipper_format);
+    flipper_format_read_uint32(flipper_format, "Serial", &serial, 1);
+    instance->generic.serial = serial;
+    uint32_t btn = 0;
+    flipper_format_rewind(flipper_format);
+    flipper_format_read_uint32(flipper_format, "Btn", &btn, 1);
+    instance->generic.btn = (uint8_t)btn;
+    return ret;
 }
 
 void subghz_protocol_decoder_psa_two_button_get_string(void* context, FuriString* output) {

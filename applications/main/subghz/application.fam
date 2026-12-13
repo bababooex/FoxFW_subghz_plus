@@ -116,6 +116,15 @@ App(
 )
 
 App(
+    appid="decode_bmw_fzv",
+    apptype=FlipperAppType.PLUGIN,
+    targets=["f7"],
+    entry_point="decode_bmw_fzv_ep",
+    requires=["subghz"],
+    sources=["protocols_ext/decode_bmw_fzv.c"],
+)
+
+App(
     appid="decode_mazda_v3",
     apptype=FlipperAppType.PLUGIN,
     targets=["f7"],
@@ -1122,6 +1131,15 @@ App(
     entry_point="decode_subaru_v1_ep",
     requires=["subghz"],
     sources=["protocols_ext/decode_subaru_v1.c"],
+)
+
+App(
+    appid="decode_subaru",
+    apptype=FlipperAppType.PLUGIN,
+    targets=["f7"],
+    entry_point="decode_subaru_ep",
+    requires=["subghz"],
+    sources=["protocols_ext/decode_subaru.c"],
 )
 
 App(
@@ -2484,6 +2502,15 @@ App(
     entry_point="enc_dooya_ep",
     requires=["subghz"],
     sources=["protocols_ext/enc_dooya.c"],
+)
+
+App(
+    appid="enc_psa_two_button",
+    apptype=FlipperAppType.PLUGIN,
+    targets=["f7"],
+    entry_point="enc_psa_two_button_ep",
+    requires=["subghz"],
+    sources=["protocols_ext/enc_psa_two_button.c"],
 )
 
 App(

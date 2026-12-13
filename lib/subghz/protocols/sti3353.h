@@ -17,4 +17,3 @@ SubGhzProtocolStatus subghz_protocol_decoder_sti3353_serialize(
     FlipperFormat* flipper_format,
     SubGhzRadioPreset* preset);
 SubGhzProtocolStatus subghz_protocol_decoder_sti3353_deserialize(void* context, FlipperFormat* flipper_format);
-void subghz_protocol_decoder_sti3353_get_string(void* context, FuriString* output);

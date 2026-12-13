@@ -1,7 +1,6 @@
 #include "sti3353.h"
 #include "common.h"
 #include "../encode_plugin.h"
-#include "decode_plugin.h"
 #include "../blocks/const.h"
 #include "../blocks/decoder.h"
 #include "../blocks/encoder.h"
@@ -27,6 +26,8 @@ struct SubGhzProtocolDecoderSTI3353 {
     uint64_t last_data;
 };
 
+SUBGHZ_ASSERT_DECODER_COMMON_LAYOUT(SubGhzProtocolDecoderSTI3353);
+
 typedef enum {
     STI3353DecoderStepReset = 0,
     STI3353DecoderStepSaveDuration,
@@ -41,7 +42,7 @@ const SubGhzProtocolDecoder subghz_protocol_sti3353_decoder = {
     .get_hash_data = subghz_protocol_decoder_common_get_hash_data,
     .serialize = subghz_protocol_decoder_sti3353_serialize,
     .deserialize = subghz_protocol_decoder_sti3353_deserialize,
-    .get_string = subghz_protocol_decoder_sti3353_get_string,
+    .get_string = subghz_protocol_decoder_common_get_string,
 };
 
 static const SubGhzEncoderExternal subghz_protocol_sti3353_encoder_ext =
@@ -158,13 +159,4 @@ SubGhzProtocolStatus
     SubGhzProtocolDecoderSTI3353* instance = context;
     return subghz_block_generic_deserialize_check_count_bit(
         &instance->generic, flipper_format, subghz_protocol_sti3353_const.min_count_bit_for_found);
-}
-
-void subghz_protocol_decoder_sti3353_get_string(void* context, FuriString* output) {
-    furi_assert(context);
-    SubGhzProtocolDecoderSTI3353* instance = context;
-    const SubGhzDecodeInput input = {
-        .generic = &instance->generic,
-    };
-    subghz_decode_plugin_get_string("STI-3353", &input, output);
 }
