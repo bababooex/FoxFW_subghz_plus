@@ -1134,15 +1134,6 @@ App(
 )
 
 App(
-    appid="decode_subaru",
-    apptype=FlipperAppType.PLUGIN,
-    targets=["f7"],
-    entry_point="decode_subaru_ep",
-    requires=["subghz"],
-    sources=["protocols_ext/decode_subaru.c"],
-)
-
-App(
     appid="decode_toyota_lexus",
     apptype=FlipperAppType.PLUGIN,
     targets=["f7"],
