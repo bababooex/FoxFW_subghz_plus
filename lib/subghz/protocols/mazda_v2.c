@@ -246,8 +246,12 @@ const SubGhzProtocolDecoder subghz_protocol_mazda_v2_decoder = {
 const SubGhzProtocol subghz_protocol_mazda_v2 = {
     .name = MAZDA_V2_PROTOCOL_NAME,
     .type = SubGhzProtocolTypeDynamic,
+    /* Same ported-from-arke_mazda_gm.py family as mazda_v1 (near-identical ts/tl), whose real
+     * captures turned out to be 2FSK, not AM - the AM-only flag silently drops this decoder's
+     * slot whenever listening on an FM preset. */
     .flag = SubGhzProtocolFlag_433 | SubGhzProtocolFlag_315 | SubGhzProtocolFlag_AM |
-            SubGhzProtocolFlag_Decodable | SubGhzProtocolFlag_Load | SubGhzProtocolFlag_Save,
+            SubGhzProtocolFlag_FM | SubGhzProtocolFlag_Decodable | SubGhzProtocolFlag_Load |
+            SubGhzProtocolFlag_Save,
     .decoder = &subghz_protocol_mazda_v2_decoder,
     .encoder = NULL,
 };

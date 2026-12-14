@@ -305,9 +305,12 @@ static const SubGhzEncoderExternal subghz_protocol_mazda_v1_encoder_ext =
 const SubGhzProtocol subghz_protocol_mazda_v1 = {
     .name = MAZDA_V1_PROTOCOL_NAME,
     .type = SubGhzProtocolTypeDynamic,
+    /* Real captures (KAT's own test file) are 2FSK, not AM - without FM here, the receiver's
+     * modulation filter (lib/subghz/receiver.c) drops this decoder's slot entirely whenever
+     * listening on an FM preset, so feed() is never even called. */
     .flag = SubGhzProtocolFlag_433 | SubGhzProtocolFlag_315 | SubGhzProtocolFlag_AM |
-            SubGhzProtocolFlag_Decodable | SubGhzProtocolFlag_Load | SubGhzProtocolFlag_Save |
-            SubGhzProtocolFlag_Send,
+            SubGhzProtocolFlag_FM | SubGhzProtocolFlag_Decodable | SubGhzProtocolFlag_Load |
+            SubGhzProtocolFlag_Save | SubGhzProtocolFlag_Send,
     .decoder = &subghz_protocol_mazda_v1_decoder,
     .encoder = &subghz_protocol_mazda_v1_encoder_ext.vtable,
 };

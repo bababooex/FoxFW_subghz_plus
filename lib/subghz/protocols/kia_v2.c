@@ -68,9 +68,10 @@ static const SubGhzEncoderExternal subghz_protocol_kia_v2_encoder_ext = SUBGHZ_E
 const SubGhzProtocol subghz_protocol_kia_v2 = {
     .name = SUBGHZ_PROTOCOL_KIA_V2_NAME,
     .type = SubGhzProtocolTypeDynamic,
+    /* KAT's protocol docs (kat.karazajac.io/protocols.html) list this as "AM, FM". */
     .flag = SubGhzProtocolFlag_315 | SubGhzProtocolFlag_433 | SubGhzProtocolFlag_AM |
-            SubGhzProtocolFlag_Decodable | SubGhzProtocolFlag_Load | SubGhzProtocolFlag_Save |
-            SubGhzProtocolFlag_Send | SubGhzProtocolFlag_RawReplay,
+            SubGhzProtocolFlag_FM | SubGhzProtocolFlag_Decodable | SubGhzProtocolFlag_Load |
+            SubGhzProtocolFlag_Save | SubGhzProtocolFlag_Send | SubGhzProtocolFlag_RawReplay,
     .decoder = &subghz_protocol_kia_v2_decoder,
     .encoder = &subghz_protocol_kia_v2_encoder_ext.vtable,
 };

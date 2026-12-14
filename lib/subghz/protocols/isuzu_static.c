@@ -29,13 +29,14 @@
  * cooldown after each report keeps one accepted frame from being reported
  * again a few shifts later by the same still-sliding window.
  *
- * Frame (64 bits / 8 bytes): bytes 0-3 fixed (01 10 01 83 - the same in
- * both recordings, so either the fob's ID or a protocol constant - one
- * remote can't tell), byte 4's high nibble the button (not independently
- * confirmed beyond "two recordings, two different values"), its low
- * nibble changes with no pattern across just four presses, bytes 5-7
- * fixed (0E 81 FF). No checksum; the code never changes, so transmit is
- * just a clean replay of the captured frame.
+ * Frame (64 bits / 8 bytes): byte 0 is NOT fixed - real captures outside
+ * KAT's own two recordings show it varying while everything else below
+ * holds, so it's read out as a per-remote id instead of being checked.
+ * Bytes 1-3 fixed (10 01 83), byte 4's high nibble the button (not
+ * independently confirmed beyond "two recordings, two different
+ * values"), its low nibble changes with no pattern across just four
+ * presses, bytes 5-7 fixed (0E 81 FF). No checksum; the code never
+ * changes, so transmit is just a clean replay of the captured frame.
  */
 
 #define ISUZU_STATIC_TE 523u
@@ -53,7 +54,7 @@
 #define ISUZU_STATIC_TX_COPIES 8u
 
 #define ISUZU_STATIC_IN_TOL(x, ref) (DURATION_DIFF((x), (ref)) < ISUZU_STATIC_TOL)
-#define ISUZU_STATIC_FIXED_HEAD 0x01100183u
+#define ISUZU_STATIC_FIXED_MID 0x100183u /* bytes 1-3; byte 0 is a per-remote id, not checked */
 #define ISUZU_STATIC_FIXED_TAIL 0x0E81FFu
 
 struct SubGhzProtocolDecoderIsuzuStatic {
@@ -102,7 +103,7 @@ const SubGhzProtocol subghz_protocol_isuzu_static = {
 };
 
 static bool isuzu_static_valid(uint64_t data64) {
-    if((data64 >> 32) != ISUZU_STATIC_FIXED_HEAD) return false;
+    if(((data64 >> 32) & 0xFFFFFFu) != ISUZU_STATIC_FIXED_MID) return false;
     if((data64 & 0xFFFFFFu) != ISUZU_STATIC_FIXED_TAIL) return false;
     return true;
 }
@@ -111,6 +112,7 @@ static void isuzu_static_fields(SubGhzBlockGeneric* generic, uint64_t data64) {
     generic->data = data64;
     generic->data_count_bit = ISUZU_STATIC_BITS;
     generic->btn = (uint8_t)((data64 >> 28) & 0xFu);
+    generic->serial = (uint32_t)(data64 >> 56); /* byte 0: per-remote id, not a fixed constant */
 }
 
 void* subghz_protocol_decoder_isuzu_static_alloc(SubGhzEnvironment* environment) {
@@ -220,10 +222,11 @@ void subghz_protocol_decoder_isuzu_static_get_string(void* context, FuriString* 
         output,
         "%s 64bit\r\n"
         "Key:%016llX\r\n"
-        "Btn:%01X\r\n"
+        "Id:%02lX Btn:%01X\r\n"
         "Fixed code - no counter\r\n",
         instance->generic.protocol_name,
         (unsigned long long)instance->generic.data,
+        (unsigned long)instance->generic.serial,
         instance->generic.btn);
 }
 

@@ -317,8 +317,10 @@ static const SubGhzEncoderExternal subghz_protocol_santa_fe_encoder_ext = SUBGHZ
 const SubGhzProtocol santa_fe_protocol = {
     .name = SANTA_FE_PROTOCOL_NAME,
     .type = SubGhzProtocolTypeStatic,
-    .flag = SubGhzProtocolFlag_433 | SubGhzProtocolFlag_AM | SubGhzProtocolFlag_Decodable |
-            SubGhzProtocolFlag_Load | SubGhzProtocolFlag_Save | SubGhzProtocolFlag_Send,
+    /* KAT's protocol docs (kat.karazajac.io/protocols.html) list this as "AM, FM". */
+    .flag = SubGhzProtocolFlag_433 | SubGhzProtocolFlag_AM | SubGhzProtocolFlag_FM |
+            SubGhzProtocolFlag_Decodable | SubGhzProtocolFlag_Load | SubGhzProtocolFlag_Save |
+            SubGhzProtocolFlag_Send,
     .decoder = &subghz_protocol_santa_fe_decoder,
     .encoder = &subghz_protocol_santa_fe_encoder_ext.vtable,
 };

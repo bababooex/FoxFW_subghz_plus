@@ -75,8 +75,11 @@ static const SubGhzEncoderExternal subghz_protocol_mazda_v0_encoder_ext = SUBGHZ
 const SubGhzProtocol subghz_protocol_mazda_v0 = {
     .name = MAZDA_PROTOCOL_V0_NAME,
     .type = SubGhzProtocolTypeDynamic,
-    .flag = SubGhzProtocolFlag_433 | SubGhzProtocolFlag_FM | SubGhzProtocolFlag_Decodable |
-            SubGhzProtocolFlag_Load | SubGhzProtocolFlag_Save | SubGhzProtocolFlag_Send | SubGhzProtocolFlag_RawReplay,
+    /* KAT's own protocol docs (kat.karazajac.io/protocols.html) list Mazda V0 as "AM, FM" -
+     * only FM was declared here, so an AM-modulation receiver never got a decoder slot for it. */
+    .flag = SubGhzProtocolFlag_433 | SubGhzProtocolFlag_AM | SubGhzProtocolFlag_FM |
+            SubGhzProtocolFlag_Decodable | SubGhzProtocolFlag_Load | SubGhzProtocolFlag_Save |
+            SubGhzProtocolFlag_Send | SubGhzProtocolFlag_RawReplay,
     .decoder = &subghz_protocol_mazda_v0_decoder,
     .encoder = &subghz_protocol_mazda_v0_encoder_ext.vtable,
 };

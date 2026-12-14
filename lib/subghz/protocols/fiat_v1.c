@@ -137,9 +137,10 @@ static const SubGhzEncoderExternal subghz_protocol_fiat_v1_encoder_ext = SUBGHZ_
 const SubGhzProtocol fiat_v1_protocol = {
     .name = FIAT_V1_PROTOCOL_NAME,
     .type = SubGhzProtocolTypeDynamic,
+    /* KAT's protocol docs (kat.karazajac.io/protocols.html) list this as "AM, FM". */
     .flag = SubGhzProtocolFlag_315 | SubGhzProtocolFlag_433 | SubGhzProtocolFlag_AM |
-            SubGhzProtocolFlag_Decodable | SubGhzProtocolFlag_Load | SubGhzProtocolFlag_Save |
-            SubGhzProtocolFlag_Send | SubGhzProtocolFlag_RawReplay,
+            SubGhzProtocolFlag_FM | SubGhzProtocolFlag_Decodable | SubGhzProtocolFlag_Load |
+            SubGhzProtocolFlag_Save | SubGhzProtocolFlag_Send | SubGhzProtocolFlag_RawReplay,
     .decoder = &subghz_protocol_fiat_v1_decoder,
     .encoder = &subghz_protocol_fiat_v1_encoder_ext.vtable,
 };
