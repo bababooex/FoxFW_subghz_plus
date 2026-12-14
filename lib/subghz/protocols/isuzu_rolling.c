@@ -36,6 +36,12 @@
 #define ISUZU_ROLLING_RESET_GAP 3000u
 #define ISUZU_ROLLING_FRAME_BITS 105u
 #define ISUZU_ROLLING_FRAME_BYTES 14u /* 112 bits allocated, 105 used */
+/* Real captures show the very last long cell of a frame, right before the frame's own
+ * end-of-transmission silence, running close to 3*Te instead of 2*Te - longer than this
+ * decoder's normal long-cell tolerance allows. Chasing that trailing cell with the ordinary
+ * ±TOL window used to reject it as bad timing and reset right as the frame completed, so the
+ * 105-bit count was never actually reached. Accept anything up to this ceiling as a long cell. */
+#define ISUZU_ROLLING_LONG_CEIL_US 1400u
 
 #define ISUZU_ROLLING_IN_TOL(x, ref) (DURATION_DIFF((x), (ref)) < ISUZU_ROLLING_TOL)
 
@@ -146,7 +152,9 @@ void subghz_protocol_decoder_isuzu_rolling_feed(void* context, bool level, uint3
     ManchesterEvent event;
     if(ISUZU_ROLLING_IN_TOL(duration, ISUZU_ROLLING_TE)) {
         event = level ? ManchesterEventShortHigh : ManchesterEventShortLow;
-    } else if(ISUZU_ROLLING_IN_TOL(duration, 2u * ISUZU_ROLLING_TE)) {
+    } else if(
+        ISUZU_ROLLING_IN_TOL(duration, 2u * ISUZU_ROLLING_TE) ||
+        (duration > 2u * ISUZU_ROLLING_TE && duration <= ISUZU_ROLLING_LONG_CEIL_US)) {
         event = level ? ManchesterEventLongHigh : ManchesterEventLongLow;
     } else {
         isuzu_rolling_reset_search(instance);

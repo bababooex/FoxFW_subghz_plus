@@ -131,7 +131,6 @@
 #include "honda_v10.h"
 // Dormant decoders ported from ARF (2026-10-03) — headers declared so the
 // commented-out registry entries in protocol_items.c are ready to enable.
-#include "mercedes.h"
 #include "mazda_infinity.h"
 #include "audi.h"
 #include "hundai.h"
@@ -253,9 +252,11 @@
 // Decode + encode, with real brute-force counter recovery (not cipher-unknown).
 #include "toyota_lexus.h"
 
-// Mercedes V0 (2026-11-22): a static (non-rolling), 112-bit Manchester-coded Mercedes remote
-// scheme, distinct from mercedes.c (old AM/FM KeeLoq-layout decode) and mercedes_v1.c (rolling).
-// Adapted from a reference C implementation onto this tree's API. Decode + encode.
+// Mercedes V0 (2026-10-21, renamed from mercedes.c on 2026-12-14 after a duplicate static
+// 112-bit Manchester decoder for the same frame turned up registered separately as
+// "Mercedes V0" - this file is the better of the two, with real field decode (UID/btn/cnt)
+// and an externalized encoder; the cruder duplicate was deleted). AM/FM, replay-only
+// (rolling counter, cipher unknown). Decode + encode.
 #include "mercedes_v0.h"
 
 // Subaru V1 (2026-12-03): real US 2012-2019 remote-head key scheme, ported from

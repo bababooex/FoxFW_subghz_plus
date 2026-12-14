@@ -44,7 +44,7 @@
 //   b7 low nibble  = channel / DIP nibble (device state; stored/replayed as captured).
 //
 // 9 bytes = 72 bits > 64, so the raw 9 bytes live in raw_data[] and are
-// serialized as a "Data" hex field (mirrors fiat_v2.c "Raw" / mercedes.c "Data").
+// serialized as a "Data" hex field (mirrors fiat_v2.c "Raw" / mercedes_v0.c "Data").
 // Rolling code with no known key -> emulation is a byte-identical REPLAY (the
 // D-pad can re-stamp b5 button nibble and advance b6/b7 for a fresh press).
 // ============================================================================

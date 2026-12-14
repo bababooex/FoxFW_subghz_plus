@@ -41,6 +41,13 @@
 #define ISUZU_STATIC_TE 523u
 #define ISUZU_STATIC_TOL 120u
 #define ISUZU_STATIC_RESET_GAP 3000u
+/* Real captures show the gap between back-to-back copies running closer to ~2.1ms than the
+ * "under 1.2ms" this decoder originally assumed - longer than any in-frame bit, but well
+ * under RESET_GAP. Left unhandled, it used to fall through to the reset path and silently
+ * discard the whole sliding window right before a frame completed. Treat anything in this
+ * range as a quiet gap between copies: a no-op for the window, not a reset. */
+#define ISUZU_STATIC_QUIET_GAP_MIN 1400u
+#define ISUZU_STATIC_QUIET_GAP_MAX 2900u
 #define ISUZU_STATIC_REPORT_COOLDOWN 50u
 #define ISUZU_STATIC_BITS 64u
 #define ISUZU_STATIC_TX_COPIES 8u
@@ -137,6 +144,10 @@ void subghz_protocol_decoder_isuzu_static_feed(void* context, bool level, uint32
 
     if(duration > ISUZU_STATIC_RESET_GAP) {
         subghz_protocol_decoder_isuzu_static_reset(instance);
+        return;
+    }
+
+    if(duration >= ISUZU_STATIC_QUIET_GAP_MIN && duration <= ISUZU_STATIC_QUIET_GAP_MAX) {
         return;
     }
 

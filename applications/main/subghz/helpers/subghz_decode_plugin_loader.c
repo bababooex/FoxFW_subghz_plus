@@ -152,7 +152,7 @@ static const SubGhzDecodeMap subghz_decode_map[] = {
     {.name = "Land Rover V0", .fal = "decode_land_rover_v0"},
     {.name = "Marantec", .fal = "decode_marantec"},
     {.name = "Mazda Infinity", .fal = "decode_mazda_infinity"},
-    {.name = "Mercedes", .fal = "decode_mercedes"},
+    {.name = "Mercedes V0", .fal = "decode_mercedes_v0"},
     {.name = "Microchip 6SC2", .fal = "decode_mic6sc2"},
     {.name = "Nero Radio", .fal = "decode_nero_radio"},
     {.name = "Nero Sketch", .fal = "decode_nero_sketch"},

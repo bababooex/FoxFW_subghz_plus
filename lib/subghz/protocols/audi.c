@@ -65,7 +65,7 @@
 //
 // 64 logical bits fit in generic.data, but the authoritative payload (raw 8
 // bytes) is stored in raw_data[] and serialized as a "Data" hex field (mirrors
-// fiat_v2.c "Raw" / mercedes.c "Data").
+// fiat_v2.c "Raw" / mercedes_v0.c "Data").
 // ============================================================================
 
 #define AUDI_TE_SHORT     550U

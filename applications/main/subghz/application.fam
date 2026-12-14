@@ -2244,12 +2244,12 @@ App(
 )
 
 App(
-    appid="decode_mercedes",
+    appid="decode_mercedes_v0",
     apptype=FlipperAppType.PLUGIN,
     targets=["f7"],
-    entry_point="decode_mercedes_ep",
+    entry_point="decode_mercedes_v0_ep",
     requires=["subghz"],
-    sources=["protocols_ext/decode_mercedes.c"],
+    sources=["protocols_ext/decode_mercedes_v0.c"],
 )
 
 App(
@@ -2631,12 +2631,12 @@ App(
 )
 
 App(
-    appid="enc_mercedes",
+    appid="enc_mercedes_v0",
     apptype=FlipperAppType.PLUGIN,
     targets=["f7"],
-    entry_point="enc_mercedes_ep",
+    entry_point="enc_mercedes_v0_ep",
     requires=["subghz"],
-    sources=["protocols_ext/enc_mercedes.c"],
+    sources=["protocols_ext/enc_mercedes_v0.c"],
 )
 
 App(
