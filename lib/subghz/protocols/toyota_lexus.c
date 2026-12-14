@@ -470,6 +470,31 @@ SubGhzProtocolStatus subghz_protocol_decoder_toyota_lexus_serialize(
        !toyota_write_display(flipper_format, instance->generic.btn)) {
         return SubGhzProtocolStatusErrorParserKey;
     }
+
+    /* deserialize() trusts a file with "Copy" present and skips re-validating the
+       recovered button against the payload - without it, resaving (e.g. after a
+       Send advances the rolling counter) makes the very next load re-run that
+       strict check against the now-changed payload and reject a perfectly good
+       file. Keep whatever Copy already exists; only seed it the first time. */
+    {
+        uint8_t existing_copy[TOYOTA_PAYLOAD_BYTES];
+        flipper_format_rewind(flipper_format);
+        if(!flipper_format_read_hex(
+               flipper_format, "Copy", existing_copy, TOYOTA_PAYLOAD_BYTES)) {
+            uint8_t copy_payload[TOYOTA_PAYLOAD_BYTES];
+            for(size_t i = 0; i < 8U; i++) {
+                copy_payload[i] = (uint8_t)(instance->generic.data >> (56U - (8U * i)));
+            }
+            for(size_t i = 0; i < 4U; i++) {
+                copy_payload[8U + i] = (uint8_t)(instance->generic.data_2 >> (24U - (8U * i)));
+            }
+            if(!flipper_format_rewind(flipper_format) ||
+               !flipper_format_insert_or_update_hex(
+                   flipper_format, "Copy", copy_payload, TOYOTA_PAYLOAD_BYTES)) {
+                return SubGhzProtocolStatusErrorParserKey;
+            }
+        }
+    }
     return SubGhzProtocolStatusOk;
 }
 

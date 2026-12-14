@@ -421,6 +421,12 @@ LevelDuration subghz_protocol_encoder_ford_v1_yield(void* context) {
     if(++instance->encoder.front == instance->encoder.size_upload) {
         instance->encoder.repeat--;
         instance->encoder.front = 0;
+        if(instance->encoder.repeat > 0) {
+            /* A real Ford V1 fob sends one press as a burst cycling through flags
+               bytes 0x08/0x00/0x10, not the same byte every repeat. */
+            instance->burst_idx = (uint8_t)((instance->burst_idx + 1U) % FORD_V1_ENC_BURST_COUNT);
+            ford_v1_encoder_build_burst(instance, instance->burst_idx);
+        }
     }
     return ret;
 }

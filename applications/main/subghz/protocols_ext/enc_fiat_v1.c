@@ -396,7 +396,18 @@ SubGhzProtocolStatus
     bool have_hitag2 = flipper_format_read_hex(
         flipper_format, FIAT_V1_HITAG2_KEY_FIELD, disk_hitag2_key, 6U);
     if(have_hitag2) {
-        fiat_v1_hitag2_key_disk_to_cipher(disk_hitag2_key, instance->hitag2_key);
+        /* Vendored copy of fiat_v1_hitag2_key_disk_to_cipher(): that symbol lives in
+           lib/subghz/protocols/fiat_v1.c and isn't exported via the firmware's SDK API,
+           so calling it directly left this plugin with an unresolved import at runtime
+           (fbt faps: MISSING IMPORTS) and unable to load at all. */
+        const uint8_t disk_tmp[6] = {
+            disk_hitag2_key[2],
+            disk_hitag2_key[3],
+            disk_hitag2_key[4],
+            disk_hitag2_key[5],
+            disk_hitag2_key[0],
+            disk_hitag2_key[1]};
+        memcpy(instance->hitag2_key, disk_tmp, sizeof(disk_tmp));
     }
 
     uint32_t epoch = 0U;

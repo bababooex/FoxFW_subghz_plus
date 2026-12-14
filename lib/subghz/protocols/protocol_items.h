@@ -75,6 +75,7 @@
 #include "kia_v2.h"
 #include "kia_v3_v4.h"
 #include "kia_v5.h"
+#include "jlr_v2.h"
 #include "kia_v6.h"
 #include "suzuki.h"
 #include "mitsubishi_v0.h"
