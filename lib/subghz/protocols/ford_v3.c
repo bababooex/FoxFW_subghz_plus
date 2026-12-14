@@ -25,6 +25,12 @@
 #define FORD_V3_BTN_LOCK   0x01U
 #define FORD_V3_BTN_UNLOCK 0x02U
 
+/* Real Ford button codes carried (inverted) in the EU manchester frame's byte 6. */
+#define FORD_V3_EU_BTN_LOCK   0xFEU
+#define FORD_V3_EU_BTN_UNLOCK 0xFDU
+#define FORD_V3_EU_BTN_TRUNK  0xF8U
+#define FORD_V3_EU_BTN_PANIC  0xF9U
+
 #define FORD_V3_VARIANT_EU 0U
 #define FORD_V3_VARIANT_US 1U
 
@@ -144,7 +150,9 @@ static void ford_v3_parse_fields(SubGhzProtocolDecoderFordV3* instance) {
     } else {
         instance->flag = 0;
         instance->counter = (uint16_t)((((uint16_t)(uint8_t)~b[7]) << 8) | (uint8_t)~b[8]);
-        instance->generic.btn = (b[6] & 0x01U) ? FORD_V3_BTN_UNLOCK : FORD_V3_BTN_LOCK;
+        /* The EU frame carries the real (inverted) Ford button code, not just a lock/unlock bit:
+           decoding only bit 0 silently turned Trunk and Panic presses into Lock. */
+        instance->generic.btn = (uint8_t)~b[6];
     }
 
     instance->generic.cnt = instance->counter;

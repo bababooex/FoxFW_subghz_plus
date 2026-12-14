@@ -64,7 +64,8 @@ static uint8_t kia_v5_custom_to_btn(uint8_t custom_btn_id, uint8_t original_btn)
     case SUBGHZ_CUSTOM_BTN_DOWN:
         return 0x01U;
     case SUBGHZ_CUSTOM_BTN_LEFT:
-        return 0x04U;
+        /* Real i40/Rio fobs send 0x05 for Trunk, not 0x04 (KAT). */
+        return 0x05U;
     case SUBGHZ_CUSTOM_BTN_RIGHT:
         return 0x08U;
     case SUBGHZ_CUSTOM_BTN_OK:

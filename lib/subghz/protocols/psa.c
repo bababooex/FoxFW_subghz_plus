@@ -1285,6 +1285,14 @@ SubGhzProtocolStatus subghz_protocol_decoder_psa_serialize(
             break;
         }
 
+        /* A fast remote (e.g. BF2, 2016 Peugeot 208) runs its own half-bit clock,
+           not the nominal 250us: save what we actually measured so Send can match it. */
+        uint32_t te_store = instance->te_detected ? instance->te_detected : subghz_protocol_psa_const.te_short;
+        if(!flipper_format_write_uint32(flipper_format, "TE", &te_store, 1)) {
+            ret = SubGhzProtocolStatusError;
+            break;
+        }
+
         if(instance->decrypted == 0x50 && instance->decrypted_type != 0x00) {
             char serial_str[16];
             snprintf(serial_str, sizeof(serial_str), "%02X %02X %02X",

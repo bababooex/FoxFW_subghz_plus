@@ -35,7 +35,7 @@ static uint8_t kia_v5_custom_to_btn(uint8_t custom_btn_id, uint8_t original_btn)
     case SUBGHZ_CUSTOM_BTN_DOWN:
         return 0x01U;
     case SUBGHZ_CUSTOM_BTN_LEFT:
-        return 0x04U;
+        return 0x05U;
     case SUBGHZ_CUSTOM_BTN_RIGHT:
         return 0x08U;
     case SUBGHZ_CUSTOM_BTN_OK:
@@ -64,6 +64,8 @@ static const char* subghz_protocol_kia_v5_get_name_button(uint8_t btn) {
     case 0x02:
         return "Lock";
     case 0x04:
+    case 0x03:
+    case 0x05:
         return "Trunk";
     case 0x08:
         return "Horn";

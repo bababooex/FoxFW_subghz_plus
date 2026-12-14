@@ -45,13 +45,7 @@ struct SubGhzProtocolEncoderPSA {
     uint16_t crc;
     bool is_running;
     bool raw_replay;
-};
-
-static const SubGhzBlockConst subghz_protocol_psa_const = {
-    .te_short = 250,
-    .te_long = 500,
-    .te_delta = 100,
-    .min_count_bit_for_found = 128,
+    uint32_t te;
 };
 
 static const uint32_t PSA_BF1_KEY_SCHEDULE[4] = {
@@ -365,7 +359,7 @@ static void psa_encoder_build_upload(SubGhzProtocolEncoderPSA* instance) {
     }
 
     size_t index = 0;
-    uint32_t te = PSA_TE_LONG_250;
+    uint32_t te = instance->te ? instance->te : PSA_TE_LONG_250;
 
     for(int i = 0; i < 80; i++) {
         if(index >= instance->encoder.size_upload - 2) break;
@@ -373,7 +367,7 @@ static void psa_encoder_build_upload(SubGhzProtocolEncoderPSA* instance) {
         instance->encoder.upload[index++] = level_duration_make(false, te);
     }
 
-    uint32_t te_long_transition = subghz_protocol_psa_const.te_long;
+    uint32_t te_long_transition = te * 2U;
     if(index < instance->encoder.size_upload - 3) {
         instance->encoder.upload[index++] = level_duration_make(false, te);
         instance->encoder.upload[index++] = level_duration_make(true, te_long_transition);
@@ -461,6 +455,14 @@ SubGhzProtocolStatus subghz_protocol_encoder_psa_deserialize(void* context, Flip
         uint64_t key1 = instance->generic.data;
         instance->key1_low = (uint32_t)(key1 & 0xFFFFFFFF);
         instance->key1_high = (uint32_t)((key1 >> 32) & 0xFFFFFFFF);
+
+        {
+            uint32_t te_file = 0;
+            flipper_format_rewind(flipper_format);
+            instance->te = flipper_format_read_uint32(flipper_format, "TE", &te_file, 1) ?
+                               te_file :
+                               (uint32_t)PSA_TE_LONG_250;
+        }
 
         flipper_format_rewind(flipper_format);
         if(flipper_format_read_string(flipper_format, "Key_2", temp_str)) {
