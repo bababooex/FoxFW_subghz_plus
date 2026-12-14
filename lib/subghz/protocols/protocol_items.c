@@ -109,6 +109,7 @@ const SubGhzProtocol* const subghz_protocol_registry_items[] = {
     &subghz_protocol_kia_v3_v4,
     &subghz_protocol_kia_v5,
     &subghz_protocol_kia_v6,
+    &subghz_protocol_jlr_v2,
     // &subghz_protocol_suzuki, // disabled: duplicate of the Suzuki V0 type now built into kia_v0.c
     &subghz_protocol_mitsubishi_v0,
     // &subghz_protocol_mitsubishi_v0a, // disabled: duplicate of the Mitsubishi V0 type now built into kia_v0.c
@@ -127,7 +128,7 @@ const SubGhzProtocol* const subghz_protocol_registry_items[] = {
     &subghz_protocol_audi_v2,
     &subghz_protocol_audi_v3,
     &subghz_protocol_bmw_fzv, /* shares Nissan V0's physical layer; registered ahead of it */
-    &subghz_protocol_nissan_v0,
+    //&subghz_protocol_nissan_v0,
     &subghz_protocol_vag_polo,
     &subghz_protocol_chevrolet_v0,
     &subghz_protocol_mazda_v1,

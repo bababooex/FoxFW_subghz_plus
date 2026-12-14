@@ -1668,6 +1668,15 @@ App(
 )
 
 App(
+    appid="enc_jlr_v2",
+    apptype=FlipperAppType.PLUGIN,
+    targets=["f7"],
+    entry_point="enc_jlr_v2_ep",
+    requires=["subghz"],
+    sources=["protocols_ext/enc_jlr_v2.c"],
+)
+
+App(
     appid="enc_kia_v6",
     apptype=FlipperAppType.PLUGIN,
     targets=["f7"],
