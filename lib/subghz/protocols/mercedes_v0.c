@@ -267,11 +267,18 @@ void subghz_protocol_decoder_mercedes_v0_feed(void* context, bool level, uint32_
 
     switch(instance->decoder.parser_step) {
     case MercedesDecoderStepReset:
-        // Wait for the 3700 us lead gap (a long LOW), then start counting the
-        // 55x {HIGH 500 / LOW 500} preamble.
+        // Normally the 3700 us lead gap (a long LOW) marks where the 55x
+        // {HIGH 500 / LOW 500} preamble starts. A real capture taken very close to
+        // the fob can have this gap broken up by RX overload/noise before the
+        // burst, so also accept the first preamble cell directly - the sync
+        // boundary check below (needs ~55 clean pairs first) is specific enough
+        // on its own to reject noise that happens to start with one short cell.
         if(!level && duration >= MERCEDES_BOUNDARY_MIN_US) {
             instance->decoder.parser_step = MercedesDecoderStepPreamble;
             instance->preamble_count = 0U;
+        } else if(mercedes_duration_is_short(duration)) {
+            instance->decoder.parser_step = MercedesDecoderStepPreamble;
+            instance->preamble_count = 1U;
         }
         break;
 
