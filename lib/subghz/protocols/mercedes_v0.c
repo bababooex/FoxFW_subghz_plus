@@ -116,7 +116,7 @@ const SubGhzProtocolDecoder subghz_protocol_mercedes_v0_decoder = {
     .get_string = subghz_protocol_decoder_mercedes_v0_get_string,
 };
 
-static const SubGhzEncoderExternal subghz_protocol_mercedes_v0_encoder_ext = SUBGHZ_ENCODER_EXTERNAL("enc_mercedes");
+static const SubGhzEncoderExternal subghz_protocol_mercedes_v0_encoder_ext = SUBGHZ_ENCODER_EXTERNAL("enc_mercedes_v0");
 
 const SubGhzProtocol subghz_protocol_mercedes_v0 = {
     .name = SUBGHZ_PROTOCOL_MERCEDES_V0_NAME,
