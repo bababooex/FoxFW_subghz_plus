@@ -16,10 +16,6 @@ SubGhzProtocolFilter* subghz_protocol_filter_alloc(void);
 
 void subghz_protocol_filter_free(SubGhzProtocolFilter* instance);
 
-void subghz_protocol_filter_load(SubGhzProtocolFilter* instance);
-
-void subghz_protocol_filter_save(SubGhzProtocolFilter* instance);
-
 bool subghz_protocol_filter_is_enabled(const SubGhzProtocolFilter* instance, size_t index);
 
 void subghz_protocol_filter_set_enabled(SubGhzProtocolFilter* instance, size_t index, bool enabled);

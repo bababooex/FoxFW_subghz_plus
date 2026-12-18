@@ -106,7 +106,7 @@ bool subghz_scene_decode_raw_failed_on_event(void* context, SceneManagerEvent ev
         if(event.event == SubGhzCustomEventDecodeRawFailedRetry) {
 
             subghz_protocol_filter_reset(subghz->protocol_filter);
-            subghz_protocol_filter_save(subghz->protocol_filter);
+            subghz_save_all(subghz);
 
             if(subghz->decode_raw_file_worker_encoder &&
                subghz_file_encoder_worker_is_running(subghz->decode_raw_file_worker_encoder)) {

@@ -26,6 +26,17 @@ SubGhzReceiver* subghz_receiver_alloc_init_ex(
     SubGhzProtocolFlag modulation,
     SubGhzProtocolFlag exclude_flags);
 
+// Same as subghz_receiver_alloc_init_ex, but also skips allocating a decoder slot for any
+// protocol alloc_enabled_callback rejects (pass NULL to allocate every modulation-matching
+// protocol, as before). Lets a user-disabled protocol list save the RAM and alloc/free churn
+// of a decoder instance too, not just the per-bit decode() cost at subghz_receiver_decode().
+SubGhzReceiver* subghz_receiver_alloc_init_filtered(
+    SubGhzEnvironment* environment,
+    SubGhzProtocolFlag modulation,
+    SubGhzProtocolFlag exclude_flags,
+    SubGhzReceiverProtocolEnabledCallback alloc_enabled_callback,
+    void* alloc_enabled_context);
+
 void subghz_receiver_free(SubGhzReceiver* instance);
 
 void subghz_receiver_decode(SubGhzReceiver* instance, bool level, uint32_t duration);

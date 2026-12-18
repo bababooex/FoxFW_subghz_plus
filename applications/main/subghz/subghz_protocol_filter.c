@@ -1,7 +1,6 @@
 #include "subghz_protocol_filter.h"
 #include <stdlib.h>
 #include <string.h>
-#include <storage/storage.h>
 #include <furi.h>
 
 #define TAG "SubGhzProtocolFilter"
@@ -21,16 +20,6 @@ SubGhzProtocolFilter* subghz_protocol_filter_alloc(void) {
 void subghz_protocol_filter_free(SubGhzProtocolFilter* instance) {
     furi_assert(instance);
     free(instance);
-}
-
-void subghz_protocol_filter_save(SubGhzProtocolFilter* instance) {
-
-    (void)instance;
-}
-
-void subghz_protocol_filter_load(SubGhzProtocolFilter* instance) {
-
-    (void)instance;
 }
 
 void subghz_protocol_filter_reset(SubGhzProtocolFilter* instance) {

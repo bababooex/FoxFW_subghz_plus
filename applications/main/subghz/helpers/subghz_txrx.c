@@ -237,8 +237,12 @@ static SubGhzReceiver* subghz_txrx_receiver_ensure(SubGhzTxRx* instance) {
         instance->receiver = NULL;
     }
     subghz_txrx_rx_ring_alloc(instance);
-    instance->receiver =
-        subghz_receiver_alloc_init_ex(instance->environment, modulation, exclude);
+    instance->receiver = subghz_receiver_alloc_init_filtered(
+        instance->environment,
+        modulation,
+        exclude,
+        instance->receiver_enabled_callback,
+        instance->receiver_enabled_context);
     instance->receiver_modulation = modulation;
     instance->receiver_exclude = exclude;
     subghz_txrx_receiver_setup(instance, instance->receiver);
@@ -1418,8 +1422,12 @@ bool subghz_txrx_dual_rx_start(SubGhzTxRx* instance) {
         instance->dual_ext_preset_data, instance->dual_ext_preset_data_size);
     if(!instance->dual_receiver || instance->dual_receiver_modulation != ext_modulation) {
         if(instance->dual_receiver) subghz_receiver_free(instance->dual_receiver);
-        instance->dual_receiver = subghz_receiver_alloc_init_ex(
-            instance->environment, ext_modulation, SUBGHZ_TXRX_DUAL_EXCLUDE);
+        instance->dual_receiver = subghz_receiver_alloc_init_filtered(
+            instance->environment,
+            ext_modulation,
+            SUBGHZ_TXRX_DUAL_EXCLUDE,
+            instance->receiver_enabled_callback,
+            instance->receiver_enabled_context);
         instance->dual_receiver_modulation = ext_modulation;
         subghz_txrx_receiver_setup(instance, instance->dual_receiver);
     }

@@ -188,7 +188,7 @@ bool subghz_scene_protocol_list_on_event(void* context, SceneManagerEvent event)
         consumed = true;
     } else if(event.type == SceneManagerEventTypeBack) {
         if(g_filter_dirty) apply_items_to_filter();
-        subghz_protocol_filter_save(subghz->protocol_filter);
+        subghz_save_all(subghz);
         consumed = false;
     } else if(event.type == SceneManagerEventTypeTick) {
         if(g_filter_dirty) apply_items_to_filter();
@@ -207,7 +207,7 @@ bool subghz_scene_protocol_list_on_event(void* context, SceneManagerEvent event)
 void subghz_scene_protocol_list_on_exit(void* context) {
     SubGhz* subghz = context;
     if(g_filter_dirty) apply_items_to_filter();
-    subghz_protocol_filter_save(subghz->protocol_filter);
+    subghz_save_all(subghz);
     variable_item_list_reset(subghz->variable_item_list);
     if(g_proto_ctx) {
         free(g_proto_ctx);

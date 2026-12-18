@@ -34,6 +34,16 @@ SubGhzReceiver* subghz_receiver_alloc_init_ex(
     SubGhzEnvironment* environment,
     SubGhzProtocolFlag modulation,
     SubGhzProtocolFlag exclude_flags) {
+    return subghz_receiver_alloc_init_filtered(
+        environment, modulation, exclude_flags, NULL, NULL);
+}
+
+SubGhzReceiver* subghz_receiver_alloc_init_filtered(
+    SubGhzEnvironment* environment,
+    SubGhzProtocolFlag modulation,
+    SubGhzProtocolFlag exclude_flags,
+    SubGhzReceiverProtocolEnabledCallback alloc_enabled_callback,
+    void* alloc_enabled_context) {
     SubGhzReceiver* instance = malloc(sizeof(SubGhzReceiver));
     SubGhzReceiverSlotArray_init(instance->slots);
     const SubGhzProtocolRegistry* protocol_registry_items =
@@ -47,6 +57,10 @@ SubGhzReceiver* subghz_receiver_alloc_init_ex(
             protocol->flag & (SubGhzProtocolFlag_AM | SubGhzProtocolFlag_FM);
         if(exclude_flags && (protocol->flag & exclude_flags) != 0) continue;
         if(modulation && protocol_modulation && (protocol_modulation & modulation) == 0) continue;
+        if(alloc_enabled_callback &&
+           !alloc_enabled_callback(alloc_enabled_context, i, protocol->name)) {
+            continue;
+        }
 
         if(protocol->decoder && protocol->decoder->alloc) {
             SubGhzReceiverSlot* slot = SubGhzReceiverSlotArray_push_new(instance->slots);
