@@ -1307,7 +1307,7 @@ Function,+,flipper_format_free,void,FlipperFormat*
 Function,+,flipper_format_get_raw_stream,Stream*,FlipperFormat*
 Function,+,flipper_format_get_value_count,_Bool,"FlipperFormat*, const char*, uint32_t*"
 Function,+,flipper_format_insert_or_update_bool,_Bool,"FlipperFormat*, const char*, const _Bool*, const uint16_t"
-Function,-,flipper_format_insert_or_update_float,_Bool,"FlipperFormat*, const char*, const float*, const uint16_t"
+Function,+,flipper_format_insert_or_update_float,_Bool,"FlipperFormat*, const char*, const float*, const uint16_t"
 Function,+,flipper_format_insert_or_update_hex,_Bool,"FlipperFormat*, const char*, const uint8_t*, const uint16_t"
 Function,-,flipper_format_insert_or_update_int32,_Bool,"FlipperFormat*, const char*, const int32_t*, const uint16_t"
 Function,-,flipper_format_insert_or_update_string,_Bool,"FlipperFormat*, const char*, FuriString*"
@@ -1560,10 +1560,10 @@ Function,+,furi_hal_dma_init_early,void,
 Function,-,furi_hal_flash_erase,void,uint8_t
 Function,-,furi_hal_flash_get_base,size_t,
 Function,-,furi_hal_flash_get_cycles_count,size_t,
-Function,-,furi_hal_flash_get_free_end_address,const void*,
+Function,+,furi_hal_flash_get_free_end_address,const void*,
 Function,-,furi_hal_flash_get_free_page_count,size_t,
 Function,-,furi_hal_flash_get_free_page_start_address,size_t,
-Function,-,furi_hal_flash_get_free_start_address,const void*,
+Function,+,furi_hal_flash_get_free_start_address,const void*,
 Function,-,furi_hal_flash_get_page_number,int16_t,size_t
 Function,-,furi_hal_flash_get_page_size,size_t,
 Function,-,furi_hal_flash_get_read_block_size,size_t,
@@ -1920,7 +1920,7 @@ Function,+,furi_hal_usb_ccid_insert_smartcard,void,
 Function,+,furi_hal_usb_ccid_remove_smartcard,void,
 Function,+,furi_hal_usb_ccid_set_callbacks,void,"CcidCallbacks*, void*"
 Function,+,furi_hal_usb_disable,void,
-Function,-,furi_hal_usb_enable,void,
+Function,+,furi_hal_usb_enable,void,
 Function,+,furi_hal_usb_get_config,FuriHalUsbInterface*,
 Function,+,furi_hal_usb_host_seen,_Bool,
 Function,+,furi_hal_usb_host_seen_reset,void,
@@ -3021,7 +3021,7 @@ Function,+,nfc_device_get_name,const char*,"const NfcDevice*, NfcDeviceNameType"
 Function,+,nfc_device_get_protocol,NfcProtocol,const NfcDevice*
 Function,+,nfc_device_get_protocol_name,const char*,NfcProtocol
 Function,+,nfc_device_get_uid,const uint8_t*,"const NfcDevice*, size_t*"
-Function,-,nfc_device_is_equal,_Bool,"const NfcDevice*, const NfcDevice*"
+Function,+,nfc_device_is_equal,_Bool,"const NfcDevice*, const NfcDevice*"
 Function,+,nfc_device_is_equal_data,_Bool,"const NfcDevice*, NfcProtocol, const NfcDeviceData*"
 Function,+,nfc_device_load,_Bool,"NfcDevice*, const char*"
 Function,-,nfc_device_reset,void,NfcDevice*
