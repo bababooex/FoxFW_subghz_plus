@@ -1,5 +1,5 @@
 entry,status,name,type,params
-Version,+,88.21,,
+Version,+,88.22,,
 Header,+,applications/drivers/subghz/cc1101_ext/cc1101_ext_interconnect.h,,
 Header,+,applications/services/applications.h,,
 Header,+,applications/services/bt/bt_service/bt.h,,
@@ -270,6 +270,7 @@ Header,+,lib/toolbox/pretty_format.h,,
 Header,+,lib/toolbox/protocols/protocol_dict.h,,
 Header,+,lib/toolbox/pulse_protocols/pulse_glue.h,,
 Header,+,lib/toolbox/saved_struct.h,,
+Header,+,lib/toolbox/settings_helpers/submenu_based.h,,
 Header,+,lib/toolbox/simple_array.h,,
 Header,+,lib/toolbox/str_buffer.h,,
 Header,+,lib/toolbox/stream/buffered_file_stream.h,,
@@ -1245,6 +1246,8 @@ Function,+,file_browser_free,void,FileBrowser*
 Function,+,file_browser_get_view,View*,FileBrowser*
 Function,+,file_browser_set_callback,void,"FileBrowser*, FileBrowserCallback, void*"
 Function,+,file_browser_set_item_callback,void,"FileBrowser*, FileBrowserLoadItemCallback, void*"
+Function,+,file_browser_set_sort_by_name,void,"FileBrowser*, _Bool"
+Function,+,file_browser_set_sort_mode,void,"FileBrowser*, uint8_t, _Bool"
 Function,+,file_browser_start,void,"FileBrowser*, FuriString*"
 Function,+,file_browser_stop,void,FileBrowser*
 Function,+,file_browser_worker_alloc,BrowserWorker*,"FuriString*, const char*, const char*, _Bool, _Bool"
@@ -1380,6 +1383,8 @@ Function,+,fox_escrow_trigger_wiper_screen,void,
 Function,+,fox_recovery_check_and_reset,_Bool,
 Function,+,fox_recovery_generate_file,_Bool,uint8_t
 Function,+,fox_recovery_validate_and_register_token,_Bool,const char*
+Function,+,fox_rpc_usb_session_active_since,uint32_t,
+Function,+,fox_rpc_usb_session_is_active,_Bool,
 Function,+,fox_settings_get_notification_text,uint8_t,
 Function,+,fox_settings_import_override,_Bool,
 Function,+,fox_settings_read,_Bool,
@@ -1909,6 +1914,7 @@ Function,+,furi_hal_subghz_tx,_Bool,
 Function,+,furi_hal_subghz_write_packet,void,"const uint8_t*, uint8_t"
 Function,+,furi_hal_switch,void,void*
 Function,+,furi_hal_usb_boot_gate_arm,void,
+Function,+,furi_hal_usb_boot_gate_hold,void,
 Function,+,furi_hal_usb_boot_gate_release,void,
 Function,+,furi_hal_usb_ccid_insert_smartcard,void,
 Function,+,furi_hal_usb_ccid_remove_smartcard,void,
@@ -1916,6 +1922,8 @@ Function,+,furi_hal_usb_ccid_set_callbacks,void,"CcidCallbacks*, void*"
 Function,+,furi_hal_usb_disable,void,
 Function,-,furi_hal_usb_enable,void,
 Function,+,furi_hal_usb_get_config,FuriHalUsbInterface*,
+Function,+,furi_hal_usb_host_seen,_Bool,
+Function,+,furi_hal_usb_host_seen_reset,void,
 Function,-,furi_hal_usb_init,void,
 Function,+,furi_hal_usb_is_locked,_Bool,
 Function,+,furi_hal_usb_lock,void,
@@ -2776,6 +2784,8 @@ Function,+,memcmp,int,"const void*, const void*, size_t"
 Function,+,memcpy,void*,"void*, const void*, size_t"
 Function,-,memmem,void*,"const void*, size_t, const void*, size_t"
 Function,-,memmgr_alloc_from_pool,void*,size_t
+Function,+,memmgr_defrag_suppress_consume,_Bool,
+Function,+,memmgr_defrag_suppress_once,void,
 Function,+,memmgr_get_free_heap,size_t,
 Function,+,memmgr_get_minimum_free_heap,size_t,
 Function,+,memmgr_get_total_heap,size_t,
@@ -3887,6 +3897,13 @@ Function,+,submenu_reset,void,Submenu*
 Function,+,submenu_set_header,void,"Submenu*, const char*"
 Function,+,submenu_set_orientation,void,"Submenu*, ViewOrientation"
 Function,+,submenu_set_selected_item,void,"Submenu*, uint32_t"
+Function,+,submenu_settings_helpers_alloc,SubmenuSettingsHelper*,const SubmenuSettingsHelperDescriptor*
+Function,+,submenu_settings_helpers_app_start,_Bool,"SubmenuSettingsHelper*, void*"
+Function,+,submenu_settings_helpers_assign_objects,void,"SubmenuSettingsHelper*, ViewDispatcher*, SceneManager*, Submenu*, uint32_t, uint32_t"
+Function,+,submenu_settings_helpers_free,void,SubmenuSettingsHelper*
+Function,+,submenu_settings_helpers_scene_enter,void,SubmenuSettingsHelper*
+Function,+,submenu_settings_helpers_scene_event,_Bool,"SubmenuSettingsHelper*, SceneManagerEvent"
+Function,+,submenu_settings_helpers_scene_exit,void,SubmenuSettingsHelper*
 Function,-,system,int,const char*
 Function,-,tan,double,double
 Function,-,tanf,float,float

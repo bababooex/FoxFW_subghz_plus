@@ -3,6 +3,16 @@
 #include "subghz_txrx.h"
 #include <lib/toolbox/level_duration.h>
 
+typedef struct {
+    uint32_t last_tick;
+    bool     open;
+    bool     floor_valid;
+    int16_t  floor_db;
+    uint8_t  low_hits;
+    int16_t  manual_floor;
+    bool     adaptive;
+} SubGhzRssiGate;
+
 struct SubGhzTxRx {
     SubGhzWorker* worker;
 
