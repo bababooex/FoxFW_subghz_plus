@@ -174,8 +174,6 @@ size_t subghz_txrx_dual_heap_needed(SubGhzTxRx* instance);
 bool subghz_txrx_dual_rx_start(SubGhzTxRx* instance);
 void subghz_txrx_set_single_rx_gate(SubGhzTxRx* instance, bool enabled, int16_t manual_floor_db);
 
-void subghz_txrx_dual_set_rssi(
-    SubGhzTxRx* instance, uint8_t int_idx, uint8_t ext_idx, bool adaptive);
 void subghz_txrx_dual_rx_stop(SubGhzTxRx* instance, SubGhzRadioDeviceType main_device);
 bool subghz_txrx_dual_is_ext_receiver(SubGhzTxRx* instance, SubGhzReceiver* receiver);
 float subghz_txrx_dual_get_rssi_ext(SubGhzTxRx* instance);

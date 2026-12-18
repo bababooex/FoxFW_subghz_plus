@@ -70,10 +70,6 @@ struct SubGhzTxRx {
     FuriMutex* dual_mutex;
     const SubGhzDevice* dual_device;
     SubGhzRssiGate dual_gate_main;
-    SubGhzRssiGate dual_gate_ext;
-    int16_t dual_int_floor_db;
-    int16_t dual_ext_floor_db;
-    bool dual_rssi_adaptive;
     bool single_rx_gate_enabled;
     FuriString* dual_ext_preset_name;
     uint32_t dual_ext_frequency;

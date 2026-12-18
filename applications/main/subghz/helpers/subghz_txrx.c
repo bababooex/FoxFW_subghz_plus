@@ -54,9 +54,6 @@ static void subghz_txrx_radio_device_power_off(SubGhzTxRx* instance) {
 #define SUBGHZ_DUAL_GATE_CLOSE_DB  6
 #define SUBGHZ_DUAL_GATE_POLL_SHUT 5
 #define SUBGHZ_DUAL_GATE_POLL_OPEN 50
-#define SUBGHZ_DUAL_RSSI_COUNT     12
-static const int16_t subghz_dual_rssi_dbm[SUBGHZ_DUAL_RSSI_COUNT] =
-    {-100, -95, -90, -85, -80, -75, -70, -65, -60, -55, -50, -45};
 
 static bool subghz_txrx_dual_gate_pass(const SubGhzDevice* radio, SubGhzRssiGate* g) {
     if(!radio) return true;
@@ -122,7 +119,7 @@ static void subghz_txrx_rx_pair_tee(void* context, bool level, uint32_t duration
         }
     }
     if(instance->receiver) {
-        if((instance->dual_receiver || instance->single_rx_gate_enabled) &&
+        if(instance->single_rx_gate_enabled &&
            !subghz_txrx_dual_gate_pass(instance->radio_device, &instance->dual_gate_main))
             return;
         if(instance->dual_mutex) furi_mutex_acquire(instance->dual_mutex, FuriWaitForever);
@@ -142,7 +139,6 @@ static void subghz_txrx_rx_overrun_tee(void* context) {
 
 static void subghz_txrx_dual_pair(void* context, bool level, uint32_t duration) {
     SubGhzTxRx* instance = context;
-    if(!subghz_txrx_dual_gate_pass(instance->dual_device, &instance->dual_gate_ext)) return;
     furi_mutex_acquire(instance->dual_mutex, FuriWaitForever);
     subghz_receiver_decode(instance->dual_receiver, level, duration);
     furi_mutex_release(instance->dual_mutex);
@@ -1451,15 +1447,6 @@ void subghz_txrx_set_single_rx_gate(SubGhzTxRx* instance, bool enabled, int16_t 
     }
 }
 
-void subghz_txrx_dual_set_rssi(
-    SubGhzTxRx* instance, uint8_t int_idx, uint8_t ext_idx, bool adaptive) {
-    furi_assert(instance);
-    if(int_idx >= SUBGHZ_DUAL_RSSI_COUNT) int_idx = SUBGHZ_DUAL_RSSI_COUNT - 1;
-    if(ext_idx >= SUBGHZ_DUAL_RSSI_COUNT) ext_idx = SUBGHZ_DUAL_RSSI_COUNT - 1;
-    instance->dual_int_floor_db = subghz_dual_rssi_dbm[int_idx];
-    instance->dual_ext_floor_db = subghz_dual_rssi_dbm[ext_idx];
-    instance->dual_rssi_adaptive = adaptive;
-}
 
 bool subghz_txrx_dual_rx_start(SubGhzTxRx* instance) {
     furi_assert(instance);
