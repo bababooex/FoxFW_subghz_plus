@@ -1,15 +1,15 @@
 /* enc_mercedes.fal : SD encoder for mercedes (auto-split enc v1). FoxFW2.0 2026-10-21. */
 /* plugin-unique globals (fbt also links plugin sources into firmware.elf) */
-#define subghz_protocol_encoder_common_free enc_mercedes__subghz_protocol_encoder_common_free
-#define subghz_protocol_encoder_common_yield enc_mercedes__subghz_protocol_encoder_common_yield
-#define subghz_protocol_encoder_mercedes_alloc enc_mercedes__subghz_protocol_encoder_mercedes_alloc
-#define subghz_protocol_encoder_mercedes_deserialize enc_mercedes__subghz_protocol_encoder_mercedes_deserialize
-#define subghz_protocol_encoder_mercedes_stop enc_mercedes__subghz_protocol_encoder_mercedes_stop
-#define subghz_protocol_mercedes enc_mercedes__subghz_protocol_mercedes
+#define subghz_protocol_encoder_common_free enc_mercedes_v0__subghz_protocol_encoder_common_free
+#define subghz_protocol_encoder_common_yield enc_mercedes_v0__subghz_protocol_encoder_common_yield
+#define subghz_protocol_encoder_mercedes_v0_alloc enc_mercedes_v0__subghz_protocol_encoder_mercedes_v0_alloc
+#define subghz_protocol_encoder_mercedes_v0_deserialize enc_mercedes_v0__subghz_protocol_encoder_mercedes_v0_deserialize
+#define subghz_protocol_encoder_mercedes_v0_stop enc_mercedes_v0__subghz_protocol_encoder_mercedes_v0_stop
+#define subghz_protocol_mercedes_v0 enc_mercedes_v0__subghz_protocol_mercedes_v0
 #include <lib/subghz/encode_plugin.h>
 #include <flipper_application/flipper_application.h>
 #include <string.h>
-#include <lib/subghz/protocols/mercedes.h>
+#include <lib/subghz/protocols/mercedes_v0.h>
 #include <lib/subghz/blocks/const.h>
 #include <lib/subghz/blocks/decoder.h>
 #include <lib/subghz/blocks/encoder.h>
@@ -30,7 +30,7 @@
 #define MERCEDES_DEFAULT_REPEAT 4U
 #define MERCEDES_DATA_FIELD "Data"
 
-struct SubGhzProtocolEncoderMercedes {
+struct SubGhzProtocolEncoderMercedesV0 {
     SubGhzProtocolEncoderBase base;
     SubGhzProtocolBlockEncoder encoder;
     SubGhzBlockGeneric generic;
@@ -58,7 +58,7 @@ static bool mercedes_frame_valid(const uint8_t raw[MERCEDES_WIRE_BYTES]);
 // Replay-based (rolling code / no key). D-pad only re-stamps b4.
 // ---------------------------------------------------------------------------
 
-static bool mercedes_encoder_build_upload(SubGhzProtocolEncoderMercedes* instance);
+static bool mercedes_encoder_build_upload(SubGhzProtocolEncoderMercedesV0* instance);
 
 // ---------------------------------------------------------------------------
 // Shared field helpers
@@ -100,7 +100,7 @@ static bool mercedes_frame_valid(const uint8_t raw[MERCEDES_WIRE_BYTES]) {
 // Replay-based (rolling code / no key). D-pad only re-stamps b4.
 // ---------------------------------------------------------------------------
 
-static bool mercedes_encoder_build_upload(SubGhzProtocolEncoderMercedes* instance) {
+static bool mercedes_encoder_build_upload(SubGhzProtocolEncoderMercedesV0* instance) {
     furi_check(instance);
     LevelDuration* upload = instance->encoder.upload;
     if(!upload) return false;
@@ -171,11 +171,11 @@ LevelDuration subghz_protocol_encoder_common_yield(void* context) {
     return ret;
 }
 
-void* subghz_protocol_encoder_mercedes_alloc(SubGhzEnvironment* environment) {
+void* subghz_protocol_encoder_mercedes_v0_alloc(SubGhzEnvironment* environment) {
     UNUSED(environment);
-    SubGhzProtocolEncoderMercedes* instance = calloc(1, sizeof(SubGhzProtocolEncoderMercedes));
+    SubGhzProtocolEncoderMercedesV0* instance = calloc(1, sizeof(SubGhzProtocolEncoderMercedesV0));
     furi_check(instance);
-    instance->base.protocol = &subghz_protocol_mercedes;
+    instance->base.protocol = &subghz_protocol_mercedes_v0;
     instance->generic.protocol_name = instance->base.protocol->name;
     instance->encoder.repeat = MERCEDES_DEFAULT_REPEAT;
     instance->encoder.size_upload = 0U;
@@ -185,18 +185,18 @@ void* subghz_protocol_encoder_mercedes_alloc(SubGhzEnvironment* environment) {
     return instance;
 }
 
-void subghz_protocol_encoder_mercedes_stop(void* context) {
+void subghz_protocol_encoder_mercedes_v0_stop(void* context) {
     furi_check(context);
-    SubGhzProtocolEncoderMercedes* instance = context;
+    SubGhzProtocolEncoderMercedesV0* instance = context;
     instance->encoder.is_running = false;
     instance->encoder.front = 0U;
 }
 
 SubGhzProtocolStatus
-    subghz_protocol_encoder_mercedes_deserialize(void* context, FlipperFormat* flipper_format) {
+    subghz_protocol_encoder_mercedes_v0_deserialize(void* context, FlipperFormat* flipper_format) {
     furi_check(context);
     furi_check(flipper_format);
-    SubGhzProtocolEncoderMercedes* instance = context;
+    SubGhzProtocolEncoderMercedesV0* instance = context;
 
     instance->encoder.is_running = false;
     instance->encoder.front = 0U;
@@ -278,25 +278,25 @@ SubGhzProtocolStatus
     return SubGhzProtocolStatusOk;
 }
 
-static const SubGhzProtocolEncoder enc_mercedes_vt = {
-    .alloc = subghz_protocol_encoder_mercedes_alloc,
+static const SubGhzProtocolEncoder enc_mercedes_v0_vt = {
+    .alloc = subghz_protocol_encoder_mercedes_v0_alloc,
     .free = subghz_protocol_encoder_common_free,
-    .deserialize = subghz_protocol_encoder_mercedes_deserialize,
-    .stop = subghz_protocol_encoder_mercedes_stop,
+    .deserialize = subghz_protocol_encoder_mercedes_v0_deserialize,
+    .stop = subghz_protocol_encoder_mercedes_v0_stop,
     .yield = subghz_protocol_encoder_common_yield,
 };
 
 /* Plugin-local protocol object: encoder alloc points base.protocol here. */
-const SubGhzProtocol subghz_protocol_mercedes = {
-    .name = MERCEDES_PROTOCOL_NAME,
+const SubGhzProtocol subghz_protocol_mercedes_v0 = {
+    .name = SUBGHZ_PROTOCOL_MERCEDES_V0_NAME,
     .type = SubGhzProtocolTypeDynamic,
     .flag = SubGhzProtocolFlag_315 | SubGhzProtocolFlag_433 | SubGhzProtocolFlag_868 |
             SubGhzProtocolFlag_AM | SubGhzProtocolFlag_FM | SubGhzProtocolFlag_Decodable |
             SubGhzProtocolFlag_Load | SubGhzProtocolFlag_Save | SubGhzProtocolFlag_Send,
     .decoder = NULL,
-    .encoder = &enc_mercedes_vt,
+    .encoder = &enc_mercedes_v0_vt,
 };
 
-static const SubGhzEncodePluginEntry enc_mercedes_entry = {.name = MERCEDES_PROTOCOL_NAME, .encoder = &enc_mercedes_vt};
-static const FlipperAppPluginDescriptor enc_mercedes_descriptor = {.appid = SUBGHZ_ENCODE_PLUGIN_APP_ID, .ep_api_version = SUBGHZ_ENCODE_PLUGIN_API_VERSION, .entry_point = &enc_mercedes_entry};
-const FlipperAppPluginDescriptor* enc_mercedes_ep(void) { return &enc_mercedes_descriptor; }
+static const SubGhzEncodePluginEntry enc_mercedes_v0_entry = {.name = SUBGHZ_PROTOCOL_MERCEDES_V0_NAME, .encoder = &enc_mercedes_v0_vt};
+static const FlipperAppPluginDescriptor enc_mercedes_v0_descriptor = {.appid = SUBGHZ_ENCODE_PLUGIN_APP_ID, .ep_api_version = SUBGHZ_ENCODE_PLUGIN_API_VERSION, .entry_point = &enc_mercedes_v0_entry};
+const FlipperAppPluginDescriptor* enc_mercedes_v0_ep(void) { return &enc_mercedes_v0_descriptor; }

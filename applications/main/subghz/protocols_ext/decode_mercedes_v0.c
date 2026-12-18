@@ -1,7 +1,7 @@
 /* decode_mercedes.fal : SD get_string for mercedes (auto-split v5). FoxFW2.0 2026-10-21. */
 #include "subghz_decode_plugin_desc.h"
 #include <string.h>
-#include <lib/subghz/protocols/mercedes.h>
+#include <lib/subghz/protocols/mercedes_v0.h>
 #include <lib/subghz/blocks/const.h>
 #include <lib/subghz/blocks/decoder.h>
 #include <lib/subghz/blocks/encoder.h>
@@ -14,7 +14,7 @@
 #define MERCEDES_WIRE_BYTES    14U
 #define MERCEDES_WIRE_BITS     112U
 
-struct SubGhzProtocolDecoderMercedes {
+struct SubGhzProtocolDecoderMercedesV0 {
     SubGhzProtocolDecoderBase base;
     SubGhzBlockDecoder decoder;
     SubGhzBlockGeneric generic;
@@ -40,9 +40,9 @@ static uint8_t mercedes_checksum(const uint8_t raw[MERCEDES_WIRE_BYTES]) {
     return (uint8_t)(sum & 0xFFU);
 }
 
-static void mercedes_decode(const SubGhzDecodeInput* input, FuriString* output) {
+static void mercedes_v0_decode(const SubGhzDecodeInput* input, FuriString* output) {
     if(!input || !input->decoder) return;
-    SubGhzProtocolDecoderMercedes* instance = input->decoder;
+    SubGhzProtocolDecoderMercedesV0* instance = input->decoder;
 
 
     const uint8_t cs = instance->raw_data[7];
@@ -78,7 +78,7 @@ static void mercedes_decode(const SubGhzDecodeInput* input, FuriString* output) 
         instance->raw_data[13]);
 }
 
-static const SubGhzDecodeEntry mercedes_items[] = {{.name = "Mercedes", .get_string = mercedes_decode}};
-static const SubGhzDecodeRegistry mercedes_registry = {.items = mercedes_items, .size = 1};
-static const FlipperAppPluginDescriptor decode_mercedes_descriptor = {.appid = SUBGHZ_DECODE_PLUGIN_APP_ID, .ep_api_version = SUBGHZ_DECODE_PLUGIN_API_VERSION, .entry_point = &mercedes_registry};
-const FlipperAppPluginDescriptor* decode_mercedes_ep(void) { return &decode_mercedes_descriptor; }
+static const SubGhzDecodeEntry mercedes_v0_items[] = {{.name = "Mercedes V0", .get_string = mercedes_v0_decode}};
+static const SubGhzDecodeRegistry mercedes_v0_registry = {.items = mercedes_v0_items, .size = 1};
+static const FlipperAppPluginDescriptor decode_mercedes_v0_descriptor = {.appid = SUBGHZ_DECODE_PLUGIN_APP_ID, .ep_api_version = SUBGHZ_DECODE_PLUGIN_API_VERSION, .entry_point = &mercedes_v0_registry};
+const FlipperAppPluginDescriptor* decode_mercedes_v0_ep(void) { return &decode_mercedes_v0_descriptor; }
