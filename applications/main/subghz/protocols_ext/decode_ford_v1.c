@@ -2,7 +2,6 @@
 #include "subghz_decode_plugin_desc.h"
 #include <string.h>
 #include <lib/subghz/protocols/ford_v1.h>
-#include <lib/subghz/protocols/ford_v1_jlr.h>
 #include <lib/subghz/blocks/custom_btn_i.h>
 #include <string.h>
 
@@ -58,6 +57,27 @@ static const char* ford_v1_get_button_name(uint8_t btn) {
     }
 }
 
+/* Local copy of ford_v1_jlr.c's button-name table: protocol-specific functions
+ * aren't part of the SDK surface (only raw.h/public_api.h are), so a plugin
+ * can't link against ford_v1_jlr_button_name() directly - it would silently
+ * fail to resolve at runtime (MISSING IMPORTS) even with a correct build. */
+static const char* ford_v1_jlr_get_button_name(uint8_t button) {
+    switch(button) {
+    case 0x01:
+        return "Lock";
+    case 0x02:
+        return "Unlock";
+    case 0x04:
+        return "Trunk";
+    case 0x08:
+        return "Light";
+    case 0x10:
+        return "Panic";
+    default:
+        return "Unknown";
+    }
+}
+
 static void
     ford_v1_raw14_from_internal_keys(uint64_t key1, uint64_t data2, uint8_t raw14_out[14]) {
     for(int i = 0; i < 7; i++) {
@@ -92,7 +112,7 @@ static void ford_v1_decode(const SubGhzDecodeInput* input, FuriString* output) {
             (unsigned long long)(key2 & 0xFFFFFFFFFFULL),
             (unsigned long)crc16);
     } else if(instance->jlr) {
-        const char* btn_name = ford_v1_jlr_button_name(instance->generic.btn);
+        const char* btn_name = ford_v1_jlr_get_button_name(instance->generic.btn);
         furi_string_cat_printf(
             output,
             "%s (JLR) %dbit\r\n"
