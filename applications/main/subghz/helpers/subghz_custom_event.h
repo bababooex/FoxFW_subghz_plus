@@ -19,6 +19,7 @@ typedef enum {
     SubGhzCustomEventSceneReceiverInfoPsaDecryptGo,
     SubGhzCustomEventSceneReceiverInfoSend,
     SubGhzCustomEventSceneReceiverInfoSendRaw,
+    SubGhzCustomEventSceneReceiverInfoRollback,
     SubGhzCustomEventSceneSaveName,
     SubGhzCustomEventSceneSignalSettings,
     SubGhzCustomEventSceneSaveSuccess,
@@ -94,6 +95,10 @@ typedef enum {
     SubGhzCustomEventViewReceiverPrevFrequency,
     SubGhzCustomEventViewReceiverNextPreset,
     SubGhzCustomEventViewReceiverPrevPreset,
+
+    SubGhzCustomEventViewReceiverSaveAll,
+    SubGhzCustomEventSceneSaveAllTick,
+    SubGhzCustomEventSceneSaveAllExit,
 } SubGhzCustomEvent;
 
 typedef enum {

@@ -4,6 +4,7 @@
 
 #define FIAT_V1_RECOVER_EV_DONE (0xF1)
 #define FIAT_V1_RECOVER_EV_TICK (0xF3)
+#define FIAT_RECOVER_CKPT_DIR EXT_PATH("apps_data/subghz/fiat_recover")
 
 /* Level model: try the 95 known keys in sets of 8 (last set = 7). Each set is the
  * known-good ~8 min on-device operation; after a set finishes without a key we
@@ -19,6 +20,8 @@ typedef enum {
     FiatPhaseSweep = 0, // a set's worker thread is running
     FiatPhaseCountdown, // between sets, counting down to auto-start the next
     FiatPhaseResult,    // result widget shown
+    FiatPhaseResumePrompt, // offer to resume from a saved checkpoint
+    FiatPhasePreCheck,     // signal completeness check before sweeping
 } FiatRecoverPhase;
 
 typedef struct {
@@ -44,6 +47,13 @@ typedef struct {
     bool success;
     uint8_t found_key[6];
     uint32_t found_epoch;
+    uint8_t resume_level;
+
+    bool chk_uid;
+    bool chk_btn;
+    bool chk_cnt;
+    bool chk_hop;
+    bool signal_ok;
 } FiatV1RecoverCtx;
 
 static uint8_t fiat_level_start(uint8_t level) {
@@ -53,6 +63,97 @@ static uint8_t fiat_level_start(uint8_t level) {
 static uint8_t fiat_level_end(uint8_t level) {
     uint16_t e = (uint16_t)((uint16_t)(level + 1U) * FIAT_V1_KEYS_PER_LEVEL);
     return (e > FIAT_V1_KNOWN_KEY_COUNT) ? (uint8_t)FIAT_V1_KNOWN_KEY_COUNT : (uint8_t)e;
+}
+
+static void fiat_ckpt_path(uint32_t uid, FuriString* out) {
+    furi_string_printf(out, "%s/%08lX.fkp", FIAT_RECOVER_CKPT_DIR, (unsigned long)uid);
+}
+
+static void fiat_ckpt_save(uint32_t uid, uint8_t level) {
+    Storage* storage = furi_record_open(RECORD_STORAGE);
+    storage_simply_mkdir(storage, EXT_PATH("apps_data/subghz"));
+    storage_simply_mkdir(storage, FIAT_RECOVER_CKPT_DIR);
+    FuriString* path = furi_string_alloc();
+    fiat_ckpt_path(uid, path);
+    FlipperFormat* ff = flipper_format_file_alloc(storage);
+    if(flipper_format_file_open_always(ff, furi_string_get_cstr(path))) {
+        uint32_t u = uid;
+        uint32_t lv = level;
+        flipper_format_write_header_cstr(ff, "Fiat V1 Recover Checkpoint", 1);
+        flipper_format_write_uint32(ff, "UID", &u, 1);
+        flipper_format_write_uint32(ff, "Level", &lv, 1);
+    }
+    flipper_format_free(ff);
+    furi_string_free(path);
+    furi_record_close(RECORD_STORAGE);
+}
+
+static uint8_t fiat_ckpt_load(uint32_t uid) {
+    Storage* storage = furi_record_open(RECORD_STORAGE);
+    FuriString* path = furi_string_alloc();
+    fiat_ckpt_path(uid, path);
+    uint8_t level = 0U;
+    FlipperFormat* ff = flipper_format_file_alloc(storage);
+    if(flipper_format_file_open_existing(ff, furi_string_get_cstr(path))) {
+        FuriString* ftype = furi_string_alloc();
+        uint32_t ver = 0U;
+        uint32_t u = 0U;
+        uint32_t lv = 0U;
+        if(flipper_format_read_header(ff, ftype, &ver) &&
+           flipper_format_read_uint32(ff, "UID", &u, 1) &&
+           flipper_format_read_uint32(ff, "Level", &lv, 1)) {
+            if(u == uid && lv > 0U && lv < FIAT_V1_LEVEL_COUNT) level = (uint8_t)lv;
+        }
+        furi_string_free(ftype);
+    }
+    flipper_format_free(ff);
+    furi_string_free(path);
+    furi_record_close(RECORD_STORAGE);
+    return level;
+}
+
+static void fiat_ckpt_delete(uint32_t uid) {
+    Storage* storage = furi_record_open(RECORD_STORAGE);
+    FuriString* path = furi_string_alloc();
+    fiat_ckpt_path(uid, path);
+    storage_simply_remove(storage, furi_string_get_cstr(path));
+    furi_string_free(path);
+    furi_record_close(RECORD_STORAGE);
+}
+
+static void fiat_fail_log(FiatV1RecoverCtx* ctx, const char* reason) {
+    Storage* storage = furi_record_open(RECORD_STORAGE);
+    storage_simply_mkdir(storage, EXT_PATH("apps_data/subghz"));
+    storage_simply_mkdir(storage, FIAT_RECOVER_CKPT_DIR);
+    File* f = storage_file_alloc(storage);
+    if(storage_file_open(
+           f, FIAT_RECOVER_CKPT_DIR "/faillog.txt", FSAM_WRITE, FSOM_OPEN_APPEND)) {
+        DateTime dt;
+        furi_hal_rtc_get_datetime(&dt);
+        uint32_t elapsed = ctx->start_tick ? ((furi_get_tick() - ctx->start_tick) / 1000U) : 0U;
+        char line[176];
+        int n = snprintf(
+            line,
+            sizeof(line),
+            "%04u-%02u-%02u %02u:%02u UID=%08lX Btn=%u Cnt=%04X Hop=%08lX sets=%u/%u elapsed=%lus %s\r\n",
+            (unsigned)dt.year,
+            (unsigned)dt.month,
+            (unsigned)dt.day,
+            (unsigned)dt.hour,
+            (unsigned)dt.minute,
+            (unsigned long)ctx->uid,
+            (unsigned)ctx->button,
+            (unsigned)ctx->control,
+            (unsigned long)ctx->hop,
+            (unsigned)ctx->level,
+            (unsigned)FIAT_V1_LEVEL_COUNT,
+            (unsigned long)elapsed,
+            reason ? reason : "");
+        if(n > 0) storage_file_write(f, line, (size_t)n);
+        storage_file_close(f);
+    }
+    storage_file_free(f);
+    furi_record_close(RECORD_STORAGE);
 }
 
 static bool fiat_v1_recover_progress_cb(uint8_t progress, uint32_t combos_tested, void* context) {
@@ -95,6 +196,7 @@ static int32_t fiat_v1_recover_thread(void* context) {
 static void fiat_v1_recover_start_level(FiatV1RecoverCtx* ctx) {
     ctx->key_start = fiat_level_start(ctx->level);
     ctx->key_end = fiat_level_end(ctx->level);
+    fiat_ckpt_save(ctx->uid, ctx->level);
     ctx->total = fiat_v1_hitag2_recovery_total_range(ctx->key_start, ctx->key_end);
     ctx->cancel = false;
     ctx->start_tick = furi_get_tick();
@@ -199,7 +301,7 @@ static void fiat_v1_recover_draw_result(SubGhz* subghz, FiatV1RecoverCtx* ctx) {
             44,
             AlignCenter,
             AlignTop,
-            "\e#No Key Found\e#\nNot in the key set.\nFull recovery needs\na PC.",
+            "\e#No Key Found\e#\nNot in key set.\nLog saved to SD.\nFull recovery: PC.",
             true);
         widget_add_button_element(
             subghz->widget,
@@ -230,6 +332,41 @@ static void fiat_v1_recover_apply_and_save(SubGhz* subghz, FiatV1RecoverCtx* ctx
     }
 }
 
+static void fiat_v1_recover_draw_resume(SubGhz* subghz, FiatV1RecoverCtx* ctx) {
+    char body[96];
+    snprintf(
+        body,
+        sizeof(body),
+        "\e#Resume?\e#\nSaved: %u/%u key sets done.",
+        (unsigned)ctx->resume_level,
+        (unsigned)FIAT_V1_LEVEL_COUNT);
+    widget_reset(subghz->widget);
+    widget_add_text_box_element(subghz->widget, 0, 0, 128, 40, AlignCenter, AlignTop, body, true);
+    widget_add_button_element(
+        subghz->widget, GuiButtonTypeLeft, "Restart", fiat_v1_recover_widget_callback, subghz);
+    widget_add_button_element(
+        subghz->widget, GuiButtonTypeRight, "Resume", fiat_v1_recover_widget_callback, subghz);
+    view_dispatcher_switch_to_view(subghz->view_dispatcher, SubGhzViewIdWidget);
+}
+
+static void fiat_v1_recover_draw_precheck(SubGhz* subghz, FiatV1RecoverCtx* ctx) {
+    char body[128];
+    snprintf(
+        body,
+        sizeof(body),
+        "\e#Signal Check\e#\nUID: %s\nButton/Cnt: %s\nHop: %s",
+        (ctx->chk_uid && ctx->uid != 0U) ? "OK" : "MISSING",
+        (ctx->chk_btn && ctx->chk_cnt) ? "OK" : "MISSING",
+        ctx->chk_hop ? "OK" : "MISSING");
+    widget_reset(subghz->widget);
+    widget_add_text_box_element(subghz->widget, 0, 0, 128, 42, AlignCenter, AlignTop, body, true);
+    widget_add_button_element(
+        subghz->widget, GuiButtonTypeLeft, "Recapture", fiat_v1_recover_widget_callback, subghz);
+    widget_add_button_element(
+        subghz->widget, GuiButtonTypeRight, "Run anyway", fiat_v1_recover_widget_callback, subghz);
+    view_dispatcher_switch_to_view(subghz->view_dispatcher, SubGhzViewIdWidget);
+}
+
 void subghz_scene_fiat_v1_recover_on_enter(void* context) {
     SubGhz* subghz = context;
 
@@ -241,17 +378,22 @@ void subghz_scene_fiat_v1_recover_on_enter(void* context) {
     FlipperFormat* fff = subghz_txrx_get_fff_data(subghz->txrx);
     uint32_t value = 0;
     flipper_format_rewind(fff);
-    flipper_format_read_uint32(fff, "Serial", &value, 1);
+    ctx->chk_uid = flipper_format_read_uint32(fff, "Serial", &value, 1);
     ctx->uid = value;
+    value = 0;
     flipper_format_rewind(fff);
-    flipper_format_read_uint32(fff, "Btn", &value, 1);
+    ctx->chk_btn = flipper_format_read_uint32(fff, "Btn", &value, 1);
     ctx->button = (uint8_t)value;
+    value = 0;
     flipper_format_rewind(fff);
-    flipper_format_read_uint32(fff, "Cnt", &value, 1);
+    ctx->chk_cnt = flipper_format_read_uint32(fff, "Cnt", &value, 1);
     ctx->control = (uint16_t)value;
+    value = 0;
     flipper_format_rewind(fff);
-    flipper_format_read_uint32(fff, "Hop", &value, 1);
+    ctx->chk_hop = flipper_format_read_uint32(fff, "Hop", &value, 1);
     ctx->hop = value;
+    ctx->signal_ok =
+        ctx->chk_uid && (ctx->uid != 0U) && ctx->chk_btn && ctx->chk_cnt && ctx->chk_hop;
 
     scene_manager_set_scene_state(
         subghz->scene_manager, SubGhzSceneFiatV1Recover, (uint32_t)(uintptr_t)ctx);
@@ -260,7 +402,17 @@ void subghz_scene_fiat_v1_recover_on_enter(void* context) {
         subghz->subghz_fiat_v1_recover, fiat_v1_recover_view_callback, subghz);
 
     ctx->level = 0U;
-    fiat_v1_recover_start_level(ctx);
+    uint8_t resume = fiat_ckpt_load(ctx->uid);
+    if(resume > 0U) {
+        ctx->resume_level = resume;
+        ctx->phase = FiatPhaseResumePrompt;
+        fiat_v1_recover_draw_resume(subghz, ctx);
+    } else if(!ctx->signal_ok) {
+        ctx->phase = FiatPhasePreCheck;
+        fiat_v1_recover_draw_precheck(subghz, ctx);
+    } else {
+        fiat_v1_recover_start_level(ctx);
+    }
 }
 
 static void fiat_v1_recover_exit(SubGhz* subghz, FiatV1RecoverCtx* ctx) {
@@ -293,8 +445,11 @@ bool subghz_scene_fiat_v1_recover_on_event(void* context, SceneManagerEvent even
 
             if((uint8_t)(ctx->level + 1U) < (uint8_t)FIAT_V1_LEVEL_COUNT) {
                 ctx->level = (uint8_t)(ctx->level + 1U);
+                fiat_ckpt_save(ctx->uid, ctx->level);
                 fiat_v1_recover_start_countdown(subghz, ctx);
             } else {
+                fiat_fail_log(ctx, "no key found (all sets exhausted)");
+                fiat_ckpt_delete(ctx->uid);
                 ctx->phase = FiatPhaseResult;
                 fiat_v1_recover_draw_result(subghz, ctx);
             }
@@ -313,6 +468,26 @@ bool subghz_scene_fiat_v1_recover_on_event(void* context, SceneManagerEvent even
 
         } else if(event.event == GuiButtonTypeCenter && ctx->phase == FiatPhaseCountdown) {
             fiat_v1_recover_stop_countdown(ctx);
+            fiat_v1_recover_start_level(ctx);
+            return true;
+
+        } else if(event.event == GuiButtonTypeLeft && ctx->phase == FiatPhaseResumePrompt) {
+            fiat_ckpt_delete(ctx->uid);
+            ctx->level = 0U;
+            fiat_v1_recover_start_level(ctx);
+            return true;
+
+        } else if(event.event == GuiButtonTypeRight && ctx->phase == FiatPhaseResumePrompt) {
+            ctx->level = ctx->resume_level;
+            fiat_v1_recover_start_level(ctx);
+            return true;
+
+        } else if(event.event == GuiButtonTypeLeft && ctx->phase == FiatPhasePreCheck) {
+            fiat_fail_log(ctx, "precheck: incomplete frame, recapture");
+            fiat_v1_recover_exit(subghz, ctx);
+            scene_manager_previous_scene(subghz->scene_manager);
+            return true;
+        } else if(event.event == GuiButtonTypeRight && ctx->phase == FiatPhasePreCheck) {
             fiat_v1_recover_start_level(ctx);
             return true;
 

@@ -24,6 +24,8 @@ static bool secplus_v1_raw_replay = false; // #16: TxRaw verbatim replay (freeze
 #define SECPLUS_V1_PACKET_1_ACCEPTED   (1 << 0)
 #define SECPLUS_V1_PACKET_2_ACCEPTED   (1 << 1)
 
+#define SECPLUS_V1_START_BIT_DELTA 3
+
 static const SubGhzBlockConst subghz_protocol_secplus_v1_const = {
     .te_short = 500,
     .te_long = 1500,
@@ -158,7 +160,7 @@ void subghz_protocol_decoder_secplus_v1_feed(void* context, bool level, uint32_t
     case SecPlus_v1DecoderStepSearchStartBit:
         if(level) {
             if(DURATION_DIFF(duration, subghz_protocol_secplus_v1_const.te_short) <
-               subghz_protocol_secplus_v1_const.te_delta) {
+               subghz_protocol_secplus_v1_const.te_delta * SECPLUS_V1_START_BIT_DELTA) {
                 instance->base_packet_index = SECPLUS_V1_PACKET_1_INDEX_BASE;
                 instance
                     ->data_array[instance->decoder.decode_count_bit + instance->base_packet_index] =
@@ -167,7 +169,7 @@ void subghz_protocol_decoder_secplus_v1_feed(void* context, bool level, uint32_t
                 instance->decoder.parser_step = SecPlus_v1DecoderStepSaveDuration;
             } else if(
                 DURATION_DIFF(duration, subghz_protocol_secplus_v1_const.te_long) <
-                subghz_protocol_secplus_v1_const.te_delta) {
+                subghz_protocol_secplus_v1_const.te_delta * SECPLUS_V1_START_BIT_DELTA) {
                 instance->base_packet_index = SECPLUS_V1_PACKET_2_INDEX_BASE;
                 instance
                     ->data_array[instance->decoder.decode_count_bit + instance->base_packet_index] =

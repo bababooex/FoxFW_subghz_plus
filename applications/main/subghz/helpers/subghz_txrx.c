@@ -50,6 +50,55 @@ static void subghz_txrx_radio_device_power_off(SubGhzTxRx* instance) {
     if(furi_hal_power_is_otg_enabled()) furi_hal_power_disable_otg();
 }
 
+#define SUBGHZ_DUAL_GATE_OPEN_DB   10
+#define SUBGHZ_DUAL_GATE_CLOSE_DB  6
+#define SUBGHZ_DUAL_GATE_POLL_SHUT 5
+#define SUBGHZ_DUAL_GATE_POLL_OPEN 50
+#define SUBGHZ_DUAL_RSSI_COUNT     12
+static const int16_t subghz_dual_rssi_dbm[SUBGHZ_DUAL_RSSI_COUNT] =
+    {-100, -95, -90, -85, -80, -75, -70, -65, -60, -55, -50, -45};
+
+static bool subghz_txrx_dual_gate_pass(const SubGhzDevice* radio, SubGhzRssiGate* g) {
+    if(!radio) return true;
+    uint32_t now = furi_get_tick();
+    uint32_t period =
+        furi_ms_to_ticks(g->open ? SUBGHZ_DUAL_GATE_POLL_OPEN : SUBGHZ_DUAL_GATE_POLL_SHUT);
+    if((uint32_t)(now - g->last_tick) >= period) {
+        g->last_tick = now;
+        float rssi = subghz_devices_get_rssi(radio);
+        if(rssi > -127.0f) {
+            int db = (int)rssi;
+            if(!g->adaptive) {
+                g->floor_db = g->manual_floor;
+                g->floor_valid = true;
+            } else {
+                if(!g->floor_valid) {
+                    g->floor_db = (int16_t)db;
+                    g->floor_valid = true;
+                } else if(db < g->floor_db) {
+                    g->floor_db = (int16_t)db;
+                }
+                if(g->floor_db < g->manual_floor) g->floor_db = g->manual_floor;
+            }
+            if(!g->open) {
+                if(db > g->floor_db + SUBGHZ_DUAL_GATE_OPEN_DB) {
+                    g->open = true;
+                    g->low_hits = 0;
+                }
+            } else if(db < g->floor_db + SUBGHZ_DUAL_GATE_CLOSE_DB) {
+                if(g->low_hits < 2) g->low_hits++;
+                if(g->low_hits >= 2) {
+                    g->open = false;
+                    g->low_hits = 0;
+                }
+            } else {
+                g->low_hits = 0;
+            }
+        }
+    }
+    return g->open;
+}
+
 static void subghz_txrx_rx_pair_tee(void* context, bool level, uint32_t duration) {
     SubGhzTxRx* instance = context;
     if(instance->rx_ring && !instance->rx_burst_ready) {
@@ -73,6 +122,9 @@ static void subghz_txrx_rx_pair_tee(void* context, bool level, uint32_t duration
         }
     }
     if(instance->receiver) {
+        if((instance->dual_receiver || instance->single_rx_gate_enabled) &&
+           !subghz_txrx_dual_gate_pass(instance->radio_device, &instance->dual_gate_main))
+            return;
         if(instance->dual_mutex) furi_mutex_acquire(instance->dual_mutex, FuriWaitForever);
         subghz_receiver_decode(instance->receiver, level, duration);
         if(instance->dual_mutex) furi_mutex_release(instance->dual_mutex);
@@ -90,6 +142,7 @@ static void subghz_txrx_rx_overrun_tee(void* context) {
 
 static void subghz_txrx_dual_pair(void* context, bool level, uint32_t duration) {
     SubGhzTxRx* instance = context;
+    if(!subghz_txrx_dual_gate_pass(instance->dual_device, &instance->dual_gate_ext)) return;
     furi_mutex_acquire(instance->dual_mutex, FuriWaitForever);
     subghz_receiver_decode(instance->dual_receiver, level, duration);
     furi_mutex_release(instance->dual_mutex);
@@ -1386,6 +1439,26 @@ static void subghz_txrx_dual_ext_end(SubGhzTxRx* instance) {
         subghz_devices_stop_async_rx(instance->dual_device);
     }
     subghz_devices_idle(instance->dual_device);
+}
+
+void subghz_txrx_set_single_rx_gate(SubGhzTxRx* instance, bool enabled, int16_t manual_floor_db) {
+    furi_assert(instance);
+    instance->single_rx_gate_enabled = enabled;
+    if(enabled) {
+        instance->dual_gate_main = (SubGhzRssiGate){0};
+        instance->dual_gate_main.adaptive = true;
+        instance->dual_gate_main.manual_floor = manual_floor_db;
+    }
+}
+
+void subghz_txrx_dual_set_rssi(
+    SubGhzTxRx* instance, uint8_t int_idx, uint8_t ext_idx, bool adaptive) {
+    furi_assert(instance);
+    if(int_idx >= SUBGHZ_DUAL_RSSI_COUNT) int_idx = SUBGHZ_DUAL_RSSI_COUNT - 1;
+    if(ext_idx >= SUBGHZ_DUAL_RSSI_COUNT) ext_idx = SUBGHZ_DUAL_RSSI_COUNT - 1;
+    instance->dual_int_floor_db = subghz_dual_rssi_dbm[int_idx];
+    instance->dual_ext_floor_db = subghz_dual_rssi_dbm[ext_idx];
+    instance->dual_rssi_adaptive = adaptive;
 }
 
 bool subghz_txrx_dual_rx_start(SubGhzTxRx* instance) {

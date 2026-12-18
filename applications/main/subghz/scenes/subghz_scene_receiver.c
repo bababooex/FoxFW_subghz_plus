@@ -5,15 +5,19 @@
 #include <string.h>
 #include "../helpers/subghz_lowram_guard.h"
 #include "../helpers/subghz_decode_plugin_loader.h"
+#include "../helpers/subghz_saved_match.h"
 
 #define TAG "SubGhzSceneReceiver"
 
 /* 1: capture undecoded RF bursts inline as "Unknown RAW" history items so the user
  * sees them without backing out of Read. 0: disable (kill switch). */
 #define SUBGHZ_CAPTURE_UNKNOWN_RAW 1
+
+static uint8_t s_saved_scan_div = 0;
 #if SUBGHZ_CAPTURE_UNKNOWN_RAW
 static uint32_t s_last_decode_tick = 0; /* tick of last decoder output */
 static bool s_burst_signal_seen = false;
+static bool s_burst_decoded = false; /* a decoder fired for this burst -> don't store as Unknown RAW */
 #endif
 
 const NotificationSequence subghz_sequence_rx = {
@@ -337,6 +341,7 @@ static void subghz_scene_add_to_history_callback(
     SubGhz* subghz = context;
 #if SUBGHZ_CAPTURE_UNKNOWN_RAW
     s_last_decode_tick = furi_get_tick();
+    s_burst_decoded = true;
 #endif
     SubGhzRadioPreset preset = subghz_txrx_get_preset(subghz->txrx);
     subghz_scene_receiver_add_decoded(
@@ -380,6 +385,10 @@ void subghz_scene_receiver_on_enter(void* context) {
     subghz_history_release_cache(history);
     subghz_txrx_rx_ring_set_wanted(
         subghz->txrx, SUBGHZ_CAPTURE_UNKNOWN_RAW && subghz->last_settings->capture_unknown_raw);
+#if SUBGHZ_CAPTURE_UNKNOWN_RAW
+    s_burst_decoded = false;
+    s_burst_signal_seen = false;
+#endif
 
     if(subghz_rx_key_state_get(subghz) == SubGhzRxKeyStateIDLE) {
         subghz_txrx_set_preset_internal(
@@ -429,6 +438,7 @@ void subghz_scene_receiver_on_enter(void* context) {
         subghz_txrx_preset_hopper_set_state(subghz->txrx, SubGhzPresetHopperStateOFF);
     }
 
+    subghz_txrx_set_single_rx_gate(subghz->txrx, true, -110);
     subghz_txrx_rx_start(subghz->txrx);
     subghz_view_receiver_set_idx_menu(subghz->subghz_receiver, subghz->idx_menu_chosen);
 
@@ -506,8 +516,18 @@ bool subghz_scene_receiver_on_event(void* context, SceneManagerEvent event) {
             }
             consumed = true;
             break;
+        case SubGhzCustomEventViewReceiverSaveAll:
+            subghz->state_notifications = SubGhzNotificationStateIDLE;
+            subghz_txrx_stop(subghz->txrx);
+            scene_manager_set_scene_state(
+                subghz->scene_manager, SubGhzViewIdReceiver, SubGhzCustomEventManagerSet);
+            scene_manager_next_scene(subghz->scene_manager, SubGhzSceneSaveAll);
+            consumed = true;
+            break;
         case SubGhzCustomEventViewReceiverConfig:
 
+            subghz->state_notifications = SubGhzNotificationStateIDLE;
+            subghz_txrx_stop(subghz->txrx);
             scene_manager_set_scene_state(
                 subghz->scene_manager, SubGhzViewIdReceiver, SubGhzCustomEventManagerSet);
             scene_manager_next_scene(subghz->scene_manager, SubGhzSceneReceiverConfig);
@@ -551,7 +571,12 @@ bool subghz_scene_receiver_on_event(void* context, SceneManagerEvent event) {
             /* Runtime toggle (Read config). OFF -> latch is still consumed+reset below
              * so the ring never stays frozen, but nothing is added: only the built-in 65. */
             if(subghz->last_settings->capture_unknown_raw && s_burst_signal_seen &&
+               !s_burst_decoded &&
                (furi_get_tick() - s_last_decode_tick) >= 400) {
+                FURI_LOG_D(
+                    TAG,
+                    "UnknownRAW save: dt_decode=%lums",
+                    (unsigned long)(furi_get_tick() - s_last_decode_tick));
                 FlipperFormat* ff = subghz_txrx_rx_ring_build_raw_ff(subghz->txrx);
                 if(ff) {
                     SubGhzRadioPreset preset = subghz_txrx_get_preset(subghz->txrx);
@@ -568,12 +593,30 @@ bool subghz_scene_receiver_on_event(void* context, SceneManagerEvent event) {
             }
             subghz_txrx_rx_ring_reset(subghz->txrx); /* clear latch + unfreeze */
             s_burst_signal_seen = false;
+            s_burst_decoded = false;
         }
 #endif
         if(subghz->last_settings->auto_save) {
             subghz_scene_receiver_process_auto_save(subghz);
         }
         subghz_history_flush(subghz->history);
+        if(++s_saved_scan_div >= 4) {
+            s_saved_scan_div = 0;
+            uint16_t sc_idx = 0;
+            if(subghz_history_find_unchecked_saved(subghz->history, &sc_idx)) {
+                FlipperFormat* sc_ff = subghz_history_get_raw_data(subghz->history, sc_idx);
+                if(sc_ff) {
+                    FuriString* sc_name = furi_string_alloc();
+                    FuriString* sc_path = furi_string_alloc();
+                    if(subghz_saved_match_signal(sc_ff, sc_name, sc_path)) {
+                        subghz_history_set_user_saved(subghz->history, sc_idx, true);
+                    }
+                    furi_string_free(sc_name);
+                    furi_string_free(sc_path);
+                }
+                subghz_history_set_saved_checked(subghz->history, sc_idx);
+            }
+        }
         if(subghz_txrx_hopper_get_state(subghz->txrx) != SubGhzHopperStateOFF) {
             subghz_txrx_hopper_update(subghz->txrx, subghz->last_settings->hopping_threshold);
             subghz_scene_receiver_update_statusbar(subghz);
@@ -606,5 +649,6 @@ void subghz_scene_receiver_on_exit(void* context) {
         s_tune_debounce = 0;
         subghz_save_all(subghz);
     }
+    subghz_txrx_set_single_rx_gate(subghz->txrx, false, 0);
     subghz_lowram_softlock_release();
 }

@@ -458,11 +458,23 @@ int32_t subghz_app(void* p) {
 
     if(!p || strlen((const char*)p) == 0) {
         Storage* storage = furi_record_open(RECORD_STORAGE);
+        storage_simply_mkdir(storage, EXT_PATH("apps_data"));
+        storage_simply_mkdir(storage, EXT_PATH("apps_data/subghz"));
+        storage_simply_remove(storage, "/ext/subghz/.focus_menu");
+        storage_simply_remove(storage, "/ext/subghz/.focus_file");
+        storage_simply_remove(storage, "/ext/subghz/.fox_rb_seed.sub");
+        storage_simply_remove(storage, "/ext/subghz/.tmp_unknown_raw.sub");
+        storage_simply_remove(storage, "/ext/subghz/.modana_freq");
+        storage_simply_remove_recursive(storage, "/ext/subghz/.history");
+        storage_simply_remove(storage, "/ext/subghz/fox_rb_rec.sub");
+        storage_simply_remove(storage, "/ext/subghz/fox_rb_seq.sub");
+        storage_simply_remove(storage, "/ext/subghz/fox_rb_acc.sub");
+        storage_simply_remove(storage, "/ext/subghz/fox_rb_edit.sub");
 
-        if(storage_file_exists(storage, "/ext/subghz/.focus_menu")) {
+        if(storage_file_exists(storage, "/ext/apps_data/subghz/.focus_menu")) {
             File* f = storage_file_alloc(storage);
-            if(storage_file_open(f, "/ext/subghz/.focus_menu", FSAM_READ, FSOM_OPEN_EXISTING)) {
-                char buf[16] = {0};
+            if(storage_file_open(f, "/ext/apps_data/subghz/.focus_menu", FSAM_READ, FSOM_OPEN_EXISTING)) {
+                char buf[32] = {0};
                 uint16_t read = storage_file_read(f, buf, sizeof(buf) - 1);
                 buf[read] = '\0';
                 strncpy(focus_menu_content, buf, sizeof(focus_menu_content) - 1);
@@ -480,6 +492,8 @@ int32_t subghz_app(void* p) {
                     menu_focus_index = SubmenuIndexKeeloqKeys;
                 } else if(strcmp(buf, "menu:keeloq_bf") == 0) {
                     menu_focus_index = SubmenuIndexKeeloqBf2;
+                } else if(strcmp(buf, "menu:addmanual") == 0) {
+                    menu_focus_index = SubmenuIndexAddManuallyAdvanced;
                 } else if(strcmp(buf, "read") == 0) {
                     static const char read_arg[] = "read";
                     p = (void*)read_arg;
@@ -490,15 +504,15 @@ int32_t subghz_app(void* p) {
             }
             storage_file_close(f);
             storage_file_free(f);
-            storage_simply_remove(storage, "/ext/subghz/.focus_menu");
+            storage_simply_remove(storage, "/ext/apps_data/subghz/.focus_menu");
 
-            if(storage_file_exists(storage, "/ext/subghz/.focus_file")) {
-                storage_simply_remove(storage, "/ext/subghz/.focus_file");
+            if(storage_file_exists(storage, "/ext/apps_data/subghz/.focus_file")) {
+                storage_simply_remove(storage, "/ext/apps_data/subghz/.focus_file");
             }
-        } else if(storage_file_exists(storage, "/ext/subghz/.focus_file")) {
+        } else if(storage_file_exists(storage, "/ext/apps_data/subghz/.focus_file")) {
             focus_file_existed = true;
             File* f = storage_file_alloc(storage);
-            if(storage_file_open(f, "/ext/subghz/.focus_file", FSAM_READ, FSOM_OPEN_EXISTING)) {
+            if(storage_file_open(f, "/ext/apps_data/subghz/.focus_file", FSAM_READ, FSOM_OPEN_EXISTING)) {
                 uint16_t read = storage_file_read(f, focus_file_buf, sizeof(focus_file_buf) - 1);
                 focus_file_buf[read] = '\0';
 
@@ -525,7 +539,7 @@ int32_t subghz_app(void* p) {
             }
             storage_file_close(f);
             storage_file_free(f);
-            storage_simply_remove(storage, "/ext/subghz/.focus_file");
+            storage_simply_remove(storage, "/ext/apps_data/subghz/.focus_file");
         }
 
         furi_record_close(RECORD_STORAGE);

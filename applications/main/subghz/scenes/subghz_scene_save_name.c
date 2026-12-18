@@ -165,6 +165,8 @@ bool subghz_scene_save_name_on_event(void* context, SceneManagerEvent event) {
                                 furi_string_get_cstr(subghz->decode_raw_source));
                             subghz_loading_cover_hide(subghz);
                         }
+                        subghz_history_set_user_saved(
+                            subghz->history, subghz->idx_menu_chosen, true);
                     }
                 }
 

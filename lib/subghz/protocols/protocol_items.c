@@ -48,6 +48,8 @@ const SubGhzProtocol* const subghz_protocol_registry_items[] = {
     &subghz_protocol_faac_slh,
     &subghz_protocol_hay21,
     &subghz_protocol_holtek,
+    &subghz_protocol_holtek_ht6p20b, /* upstream v2.1.2 */
+    &subghz_protocol_ppa, /* upstream v2.1.2 */
     &subghz_protocol_honeywell_wdb,
     &subghz_protocol_hormann,
     &subghz_protocol_ido,
@@ -206,6 +208,7 @@ const SubGhzProtocol* const subghz_protocol_registry_items[] = {
     &subghz_protocol_subaru_v1,
     &subghz_protocol_subaru_liberty_gt,
     &subghz_protocol_bmw_v4,
+    &subghz_protocol_vw_1, /* upstream v2.1.2 */
 };
 
 const SubGhzProtocolRegistry subghz_protocol_registry = {
