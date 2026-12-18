@@ -1,5 +1,5 @@
 entry,status,name,type,params
-Version,+,88.22,,
+Version,+,89.0,,
 Header,+,applications/drivers/subghz/cc1101_ext/cc1101_ext_interconnect.h,,
 Header,+,applications/services/applications.h,,
 Header,+,applications/services/bt/bt_service/bt.h,,
@@ -316,6 +316,7 @@ Header,+,targets/f7/furi_hal/furi_hal_usb_cdc.h,,
 Header,+,targets/f7/platform_specific/cxx_virtual_stub.h,,
 Header,+,targets/f7/platform_specific/intrinsic_export.h,,
 Header,+,targets/f7/platform_specific/math_wrapper.h,,
+Header,+,targets/furi_hal_include/fox_fusion.h,,
 Header,+,targets/furi_hal_include/furi_hal.h,,
 Header,+,targets/furi_hal_include/furi_hal_adc.h,,
 Header,+,targets/furi_hal_include/furi_hal_bt.h,,
@@ -1380,6 +1381,17 @@ Function,+,fox_escrow_execute_wipe,void,
 Function,+,fox_escrow_load_and_verify,_Bool,FoxEscrowData*
 Function,+,fox_escrow_save_state,_Bool,const FoxEscrowData*
 Function,+,fox_escrow_trigger_wiper_screen,void,
+Function,+,fox_fusion_arm,_Bool,
+Function,+,fox_fusion_count_ext,size_t,
+Function,+,fox_fusion_count_int,size_t,
+Function,+,fox_fusion_disarm,void,
+Function,+,fox_fusion_drain_ext,size_t,"FoxFusionEdge*, size_t"
+Function,+,fox_fusion_drain_int,size_t,"FoxFusionEdge*, size_t"
+Function,+,fox_fusion_free,void,
+Function,+,fox_fusion_overflow_ext,uint32_t,
+Function,+,fox_fusion_overflow_int,uint32_t,
+Function,+,fox_fusion_push_ext,void,_Bool
+Function,+,fox_fusion_push_int,void,_Bool
 Function,+,fox_recovery_check_and_reset,_Bool,
 Function,+,fox_recovery_generate_file,_Bool,uint8_t
 Function,+,fox_recovery_validate_and_register_token,_Bool,const char*
@@ -5242,6 +5254,7 @@ Variable,-,ble_profile_hid,const FuriHalBleProfileTemplate*,
 Variable,+,ble_profile_serial,const FuriHalBleProfileTemplate* const,
 Variable,-,compress_config_heatshrink_default,const CompressConfigHeatshrink,
 Variable,+,firmware_api_interface,const ElfApiInterface* const,
+Variable,+,fox_fusion_armed,volatile _Bool,
 Variable,+,furi_hal_i2c_bus_external,FuriHalI2cBus,
 Variable,+,furi_hal_i2c_bus_power,FuriHalI2cBus,
 Variable,+,furi_hal_i2c_handle_external,const FuriHalI2cBusHandle,

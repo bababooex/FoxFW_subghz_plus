@@ -1,17 +1,13 @@
-# Disabled: depends on fox_fusion.h, a dual-radio edge-capture driver that was
-# never added to this repo (missing since the app's first commit, 6b25e408).
-# Blocks the whole build (fbt stops here without -k). Re-enable once that
-# driver exists.
-# App(
-#     appid="subghz_raw_dual",
-#     name="RAW Int/Ext",
-#     apptype=FlipperAppType.EXTERNAL,
-#     targets=["f7"],
-#     entry_point="subghz_raw_dual_app",
-#     requires=["gui", "dialogs", "storage"],
-#     stack_size=4 * 1024,
-#     order=41,
-#     fap_category="System/Includes",
-#     fap_icon_assets="images",
-#     fap_description="Dual-radio RAW capture (internal + external) on a shared DWT timebase.",
-# )
+App(
+    appid="subghz_raw_dual",
+    name="RAW Int/Ext",
+    apptype=FlipperAppType.EXTERNAL,
+    targets=["f7"],
+    entry_point="subghz_raw_dual_app",
+    requires=["gui", "dialogs", "storage"],
+    stack_size=4 * 1024,
+    order=41,
+    fap_category="System/Includes",
+    fap_icon_assets="images",
+    fap_description="Dual-radio RAW capture (internal + external) on a shared DWT timebase.",
+)
