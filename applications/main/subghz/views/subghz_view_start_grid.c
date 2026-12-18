@@ -18,6 +18,7 @@ extern const Icon I_subratt_10x10;
 extern const Icon I_rf_jammer_10x10;
 extern const Icon I_btn_tpms_10x10;
 extern const Icon I_External_ant_1_9x11;
+extern const Icon I_fox_generic_14x14;
 
 #define BTN_H        26
 #define BTN_R         5
@@ -59,12 +60,15 @@ static const SubGhzGridBtnDef k_btns[SGRID_BTN_COUNT] = {
     {0, 8, true, "TPMS Reader",        24, { 8, 10, NN, NN}, &I_btn_tpms_10x10},
     {0, 9, false,"Protocols",          17, { 9, 12, NN, 11}, &I_btn_protocols_10x10},
     {1, 9, false,"Modulations",        18, { 9, 13, 10, NN}, &I_btn_modulation_10x10},
-    {0,10, false,"KeeLoq Keys",        20, {10,  0, NN, 13}, &I_btn_keyloqkeys_10x10},
-    {1,10, false,"KeeLoq BF",          21, {11,  2, 12, NN}, &I_btn_keyloqbf_10x10},
+    {0,10, false,"KeeLoq Keys",        20, {10, 15, NN, 13}, &I_btn_keyloqkeys_10x10},
+    {1,10, false,"KeeLoq BF",          21, {11, 15, 12, NN}, &I_btn_keyloqbf_10x10},
     {0, 1, true, "Read Int/Ext",       26, { 0,  1, NN, NN}, &I_External_ant_1_9x11},
+    {0,11, true, "Rollback",           27, {12, 16, NN, NN}, &I_fox_generic_14x14},
+    {0,12, true, "Signal Grabber",     28, {15, 17, NN, NN}, &I_fox_generic_14x14},
+    {0,13, true, "RAW Int/Ext",        29, {16,  0, NN, NN}, &I_fox_generic_14x14},
 };
 
-#define TOTAL_ROWS 11
+#define TOTAL_ROWS 14
 
 typedef struct {
     uint8_t selected;

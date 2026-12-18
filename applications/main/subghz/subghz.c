@@ -450,6 +450,9 @@ int32_t subghz_app(void* p) {
         else if(strcmp(fp, "menu:jammer") == 0) fi = SubmenuIndexRFJammer;
         else if(strcmp(fp, "menu:tpms") == 0) fi = SubmenuIndexTpmsReader;
         else if(strcmp(fp, "menu:bruteforcer") == 0) fi = SubmenuIndexSubRATT;
+        else if(strcmp(fp, "menu:rollback") == 0) fi = SubmenuIndexRollback;
+        else if(strcmp(fp, "menu:grabber") == 0) fi = SubmenuIndexSignalGrabber;
+        else if(strcmp(fp, "menu:rawdual") == 0) fi = SubmenuIndexRawDual;
         if(fi != 0) {
             menu_focus_index = fi;
             p = NULL; /* consumed: fall through to the focused grid */
@@ -492,6 +495,12 @@ int32_t subghz_app(void* p) {
                     menu_focus_index = SubmenuIndexKeeloqKeys;
                 } else if(strcmp(buf, "menu:keeloq_bf") == 0) {
                     menu_focus_index = SubmenuIndexKeeloqBf2;
+                } else if(strcmp(buf, "menu:rollback") == 0) {
+                    menu_focus_index = SubmenuIndexRollback;
+                } else if(strcmp(buf, "menu:grabber") == 0) {
+                    menu_focus_index = SubmenuIndexSignalGrabber;
+                } else if(strcmp(buf, "menu:rawdual") == 0) {
+                    menu_focus_index = SubmenuIndexRawDual;
                 } else if(strcmp(buf, "menu:addmanual") == 0) {
                     menu_focus_index = SubmenuIndexAddManuallyAdvanced;
                 } else if(strcmp(buf, "read") == 0) {

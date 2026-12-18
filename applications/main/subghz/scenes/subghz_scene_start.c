@@ -13,6 +13,8 @@
 #define SUBGHZ_RF_JAMMER_FAP_PATH     EXT_PATH("apps/Fox/fox_rf_jammer.fap")
 #define SUBGHZ_TPMS_FAP_PATH          EXT_PATH("apps/Fox/fox_tpms.fap")
 #define SUBGHZ_RANDOMATTACK_FAP_PATH  EXT_PATH("apps/Sub-GHz/subghz_randomattack.fap")
+#define SUBGHZ_GRABBER_FAP_PATH       EXT_PATH("apps/Fox/fox_subghz_grabber.fap")
+#define SUBGHZ_RAW_DUAL_FAP_PATH      EXT_PATH("apps/System/Includes/subghz_raw_dual.fap")
 
 void subghz_blank_transition_draw_cb(Canvas* canvas, void* ctx) {
     UNUSED(ctx);
@@ -85,6 +87,9 @@ void subghz_scene_start_on_enter(void* context) {
     bool has_tpms          = storage_file_exists(storage, SUBGHZ_TPMS_FAP_PATH);
     bool has_subratt       = storage_file_exists(storage, SUBGHZ_RANDOMATTACK_FAP_PATH);
     bool has_keeloq        = storage_file_exists(storage, SUBGHZ_KEELOQ_TOOL_FAP_PATH);
+    bool has_rollback      = storage_file_exists(storage, SUBGHZ_ROLLBACK_FAP_PATH);
+    bool has_grabber       = storage_file_exists(storage, SUBGHZ_GRABBER_FAP_PATH);
+    bool has_raw_dual      = storage_file_exists(storage, SUBGHZ_RAW_DUAL_FAP_PATH);
     furi_record_close(RECORD_STORAGE);
 
     subghz_start_grid_set_visible(subghz->start_grid, SGRID_IDX_FREQANA, has_freq_analyzer);
@@ -96,6 +101,9 @@ void subghz_scene_start_on_enter(void* context) {
     subghz_start_grid_set_visible(subghz->start_grid, SGRID_IDX_TPMS,    has_tpms);
     subghz_start_grid_set_visible(subghz->start_grid, SGRID_IDX_KEELOQ,   has_keeloq);
     subghz_start_grid_set_visible(subghz->start_grid, SGRID_IDX_KEELOQBF, has_keeloq);
+    subghz_start_grid_set_visible(subghz->start_grid, SGRID_IDX_ROLLBACK, has_rollback);
+    subghz_start_grid_set_visible(subghz->start_grid, SGRID_IDX_GRABBER,  has_grabber);
+    subghz_start_grid_set_visible(subghz->start_grid, SGRID_IDX_RAWDUAL,  has_raw_dual);
 
     subghz_start_grid_set_callback(
         subghz->start_grid,
@@ -120,6 +128,9 @@ void subghz_scene_start_on_enter(void* context) {
         else if(focus == SubmenuIndexKeeloqKeys)           grid_btn = SGRID_IDX_KEELOQ;
         else if(focus == SubmenuIndexKeeloqBf2)            grid_btn = SGRID_IDX_KEELOQBF;
         else if(focus == SubmenuIndexReadDual)             grid_btn = SGRID_IDX_READDUAL;
+        else if(focus == SubmenuIndexRollback)             grid_btn = SGRID_IDX_ROLLBACK;
+        else if(focus == SubmenuIndexSignalGrabber)        grid_btn = SGRID_IDX_GRABBER;
+        else if(focus == SubmenuIndexRawDual)              grid_btn = SGRID_IDX_RAWDUAL;
         subghz_start_grid_set_selected(subghz->start_grid, grid_btn);
     }
 
@@ -256,6 +267,24 @@ bool subghz_scene_start_on_event(void* context, SceneManagerEvent event) {
         } else if(event.event == SubmenuIndexKeeloqBf2) {
             subghz_scene_start_launch_and_exit(
                 subghz, SUBGHZ_KEELOQ_TOOL_FAP_PATH, "core:menu:keeloq_bf", true);
+            return true;
+        } else if(event.event == SubmenuIndexRollback) {
+            scene_manager_set_scene_state(
+                subghz->scene_manager, SubGhzSceneStart, SubmenuIndexRollback);
+            subghz_scene_start_launch_and_exit(
+                subghz, SUBGHZ_ROLLBACK_FAP_PATH, "menu:rollback", true);
+            return true;
+        } else if(event.event == SubmenuIndexSignalGrabber) {
+            scene_manager_set_scene_state(
+                subghz->scene_manager, SubGhzSceneStart, SubmenuIndexSignalGrabber);
+            subghz_scene_start_launch_and_exit(
+                subghz, SUBGHZ_GRABBER_FAP_PATH, "menu:grabber", true);
+            return true;
+        } else if(event.event == SubmenuIndexRawDual) {
+            scene_manager_set_scene_state(
+                subghz->scene_manager, SubGhzSceneStart, SubmenuIndexRawDual);
+            subghz_scene_start_launch_and_exit(
+                subghz, SUBGHZ_RAW_DUAL_FAP_PATH, "menu:rawdual", true);
             return true;
         }
     }
