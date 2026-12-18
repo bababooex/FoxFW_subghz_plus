@@ -208,7 +208,6 @@ const SubGhzProtocol* const subghz_protocol_registry_items[] = {
     &subghz_protocol_subaru_v1,
     &subghz_protocol_subaru_liberty_gt,
     &subghz_protocol_bmw_v4,
-    &subghz_protocol_vw_1, /* upstream v2.1.2 */
 };
 
 const SubGhzProtocolRegistry subghz_protocol_registry = {

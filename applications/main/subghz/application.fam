@@ -2811,24 +2811,6 @@ App(
 )
 
 App(
-    appid="decode_vw_1",
-    apptype=FlipperAppType.PLUGIN,
-    targets=["f7"],
-    entry_point="decode_vw_1_ep",
-    requires=["subghz"],
-    sources=["protocols_ext/decode_vw_1.c"],
-)
-
-App(
-    appid="enc_vw_1",
-    apptype=FlipperAppType.PLUGIN,
-    targets=["f7"],
-    entry_point="enc_vw_1_ep",
-    requires=["subghz"],
-    sources=["protocols_ext/enc_vw_1.c"],
-)
-
-App(
     appid="enc_treadmill37",
     apptype=FlipperAppType.PLUGIN,
     targets=["f7"],
