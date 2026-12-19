@@ -22,8 +22,9 @@
  * immediately behind themselves before reporting (no checksum exists, so a
  * confirmed repeat is the only anti-noise gate - like freezer.c's "must
  * repeat once" rule, just applied to a found frame instead of a whole
- * capture). Only one tone-to-level polarity is decoded here (not both, as
- * KAT tries) - a deliberate scope limit, not an oversight.
+ * capture). Both tone-to-level polarities are tried, as KAT does (see
+ * KIA_DENSO_LEAD_INV below), just against this decoder's own fixed
+ * Manchester phase rather than KAT's four phase/polarity combinations.
  *
  * Frame (112 bits): a 20-bit lead, a 28-bit fob ID (constant per fob), 10
  * bits of unknown purpose (the same in every press on both fobs - the
@@ -37,13 +38,17 @@
  * simulation of this decoder's exact bit extraction, run against several
  * independent bursts from a real recording). 0x80365 does, consistently,
  * right before the same 28-bit fob ID on every repeat-confirmed frame
- * found across the whole capture - 0xFF935 was mistranscribed somewhere
- * along the way.
+ * found across the whole capture. It isn't simply 0xFF935 mistranscribed:
+ * this firmware's manchester_decoder.c reads a different Manchester phase
+ * than KAT's burst reader for this signal, not just the opposite polarity
+ * (0xFF935's own bit complement, 0x6CA, does not match the capture either) -
+ * so KIA_DENSO_LEAD_INV is 0x80365's complement, not KAT's constant.
  */
 
 #define KIA_DENSO_TE 175u
 #define KIA_DENSO_TOL 55u
-#define KIA_DENSO_LEAD 0x80365u /* 20 bits */
+#define KIA_DENSO_LEAD 0x80365u /* 20 bits; the polarity this hardware actually sends */
+#define KIA_DENSO_LEAD_INV 0x7FC9Au /* the other tone-to-level polarity, same fixed phase */
 #define KIA_DENSO_LEAD_BITS 20u
 #define KIA_DENSO_EXTRA_BITS 48u /* lead(20) + fob(28) */
 #define KIA_DENSO_CODE_BITS 64u
@@ -63,6 +68,7 @@ struct SubGhzProtocolDecoderKiaDenso {
     SubGhzBlockGeneric generic;
     ManchesterState manchester_state;
     uint32_t lead_window; /* rolling last-20-bits window, for the lead match */
+    bool inverted; /* matched KIA_DENSO_LEAD_INV: every collected bit is flipped back */
     uint64_t extra48;
     uint64_t code64;
     uint8_t count;
@@ -154,10 +160,11 @@ void subghz_protocol_decoder_kia_denso_feed(void* context, bool level, uint32_t 
     }
 
     if(instance->decoder.parser_step == KiaDensoStepCollecting) {
+        uint32_t b = (bit != instance->inverted) ? 1u : 0u;
         if(instance->count < KIA_DENSO_EXTRA_BITS) {
-            instance->extra48 = (instance->extra48 << 1) | (bit ? 1u : 0u);
+            instance->extra48 = (instance->extra48 << 1) | b;
         } else {
-            instance->code64 = (instance->code64 << 1) | (bit ? 1u : 0u);
+            instance->code64 = (instance->code64 << 1) | b;
         }
         instance->count++;
         if(instance->count == KIA_DENSO_FRAME_BITS) {
@@ -181,10 +188,11 @@ void subghz_protocol_decoder_kia_denso_feed(void* context, bool level, uint32_t 
     }
 
     /* Searching: does this bit complete a lead match (the last 20 bits,
-     * including this one)? */
+     * including this one), either polarity? */
     uint32_t candidate =
         ((instance->lead_window << 1) | (bit ? 1u : 0u)) & ((1u << KIA_DENSO_LEAD_BITS) - 1u);
-    if(candidate == KIA_DENSO_LEAD) {
+    if(candidate == KIA_DENSO_LEAD || candidate == KIA_DENSO_LEAD_INV) {
+        instance->inverted = (candidate == KIA_DENSO_LEAD_INV);
         instance->decoder.parser_step = KiaDensoStepCollecting;
         instance->extra48 = KIA_DENSO_LEAD;
         instance->code64 = 0;

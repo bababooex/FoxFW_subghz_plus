@@ -35,13 +35,18 @@
  * value never occurs in a real K7 capture (checked with a JS simulation
  * of this decoder's exact bit extraction). 0x953D does, right before a
  * 72-bit frame whose first 28 bits read as a smoothly-stepping counter
- * across 11 bursts in a row (268435445..268435453) - 0x6AC2 was
- * mistranscribed somewhere along the way.
+ * across 11 bursts in a row (268435445..268435453). It isn't a
+ * mistranscription: KAT's own burst reader tries both tone-to-level
+ * polarities (0x6AC2 is its "normal" polarity word) where this decoder,
+ * like kia_denso.c, only reads one - 0x953D is exactly 0x6AC2's bit
+ * complement, the same real signal read the other way round. Both
+ * polarities are tried below, the same as KAT, rather than picking one.
  */
 
 #define KIA_MOBIS_TE 195u
 #define KIA_MOBIS_TOL 60u
-#define KIA_MOBIS_WORD 0x953Du /* 16 bits */
+#define KIA_MOBIS_WORD 0x953Du /* 16 bits; the polarity this hardware actually sends */
+#define KIA_MOBIS_WORD_INV 0x6AC2u /* KAT's own constant: the other tone-to-level polarity */
 #define KIA_MOBIS_WORD_BITS 16u
 #define KIA_MOBIS_MIN_ONES 6u
 #define KIA_MOBIS_FRAME_BYTES 9u /* 72 bits */
@@ -62,6 +67,8 @@ struct SubGhzProtocolDecoderKiaMobis {
     ManchesterState manchester_state;
     uint32_t window; /* rolling last-16-bits window, for the word match */
     uint32_t one_run; /* consecutive one bits before `window` */
+    uint32_t zero_run; /* consecutive zero bits before `window`, for the inverted-polarity word */
+    bool inverted; /* matched KIA_MOBIS_WORD_INV: every collected bit is flipped back */
     uint8_t frame[KIA_MOBIS_FRAME_BYTES];
     uint8_t count;
 };
@@ -113,6 +120,7 @@ static void kia_mobis_reset_search(SubGhzProtocolDecoderKiaMobis* instance) {
     instance->decoder.parser_step = KiaMobisStepSearching;
     instance->window = 0;
     instance->one_run = 0;
+    instance->zero_run = 0;
     instance->manchester_state = ManchesterStateMid1;
     manchester_advance(
         instance->manchester_state, ManchesterEventReset, &instance->manchester_state, NULL);
@@ -149,7 +157,8 @@ void subghz_protocol_decoder_kia_mobis_feed(void* context, bool level, uint32_t 
     }
 
     if(instance->decoder.parser_step == KiaMobisStepCollecting) {
-        if(bit) instance->frame[instance->count / 8] |= (uint8_t)(0x80 >> (instance->count % 8));
+        if(bit != instance->inverted)
+            instance->frame[instance->count / 8] |= (uint8_t)(0x80 >> (instance->count % 8));
         instance->count++;
         if(instance->count == KIA_MOBIS_FRAME_BITS) {
             const uint8_t* f = instance->frame;
@@ -170,18 +179,24 @@ void subghz_protocol_decoder_kia_mobis_feed(void* context, bool level, uint32_t 
     }
 
     /* Searching: does this bit complete a word match (the last 16 bits,
-     * including this one) with at least MIN_ONES one-bits right before it? */
+     * including this one), either polarity, with at least MIN_ONES
+     * matching bits right before it? */
     uint32_t candidate =
         ((instance->window << 1) | (bit ? 1u : 0u)) & ((1u << KIA_MOBIS_WORD_BITS) - 1u);
     bool aging_one = ((instance->window >> (KIA_MOBIS_WORD_BITS - 1)) & 1u) != 0;
     if(candidate == KIA_MOBIS_WORD && instance->one_run >= KIA_MOBIS_MIN_ONES) {
-        instance->decoder.parser_step = KiaMobisStepCollecting;
-        memset(instance->frame, 0, sizeof(instance->frame));
-        instance->count = 0;
+        instance->inverted = false;
+    } else if(candidate == KIA_MOBIS_WORD_INV && instance->zero_run >= KIA_MOBIS_MIN_ONES) {
+        instance->inverted = true;
+    } else {
+        instance->one_run = aging_one ? instance->one_run + 1 : 0;
+        instance->zero_run = aging_one ? 0 : instance->zero_run + 1;
+        instance->window = candidate;
         return;
     }
-    instance->one_run = aging_one ? instance->one_run + 1 : 0;
-    instance->window = candidate;
+    instance->decoder.parser_step = KiaMobisStepCollecting;
+    memset(instance->frame, 0, sizeof(instance->frame));
+    instance->count = 0;
 }
 
 uint8_t subghz_protocol_decoder_kia_mobis_get_hash_data(void* context) {
