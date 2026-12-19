@@ -11,6 +11,8 @@
 #define MITSUBISHI_V1_DATA_BITS 96
 #define MITSUBISHI_V1_ALL_BITS_MAX 200
 #define MITSUBISHI_V1_FIX_INVARIANT 0xE0U
+/* Equal bits required right before a frame (its preamble, read in either phase). */
+#define MITSUBISHI_V1_MIN_PREAMBLE_BITS 7
 
 static const SubGhzBlockConst subghz_protocol_mitsubishi_v1_const = {
     .te_short = 200,
@@ -18,10 +20,6 @@ static const SubGhzBlockConst subghz_protocol_mitsubishi_v1_const = {
     .te_delta = 100,
     .min_count_bit_for_found = MITSUBISHI_V1_DATA_BITS,
 };
-
-static const uint8_t mitsubishi_v1_sync[32] = {0, 0, 0, 1, 1, 1, 1, 0, 0, 1, 0,
-                                               0, 1, 1, 0, 0, 0, 0, 0, 1, 0, 0,
-                                               0, 1, 1, 0, 1, 0, 0, 1, 1, 1};
 
 struct SubGhzProtocolDecoderMitsubishiV1 {
     SubGhzProtocolDecoderBase base;
@@ -40,53 +38,60 @@ struct SubGhzProtocolDecoderMitsubishiV1 {
 };
 SUBGHZ_ASSERT_DECODER_COMMON_LAYOUT(SubGhzProtocolDecoderMitsubishiV1);
 
-static int32_t mitsubishi_v1_find_sync(const uint8_t* bits, uint16_t n) {
-    const int32_t need = 56;
-    int32_t search_end = (int32_t)n - 32 - need;
-    for(int32_t i = 0; i <= search_end; i++) {
-        bool match = true;
-        for(int32_t j = 0; j < 32; j++) {
-            if(bits[i + j] != mitsubishi_v1_sync[j]) {
-                match = false;
-                break;
-            }
-        }
-        if(match) return i;
-    }
-    return -1;
-}
-
 static void mitsubishi_v1_reset_accum(SubGhzProtocolDecoderMitsubishiV1* instance) {
     instance->step = 0;
     instance->half = false;
     instance->bit_count = 0;
 }
 
+/*
+ * The first 32 bits of a frame are the fob's own id, not a fixed constant: there is no single
+ * "sync word" to search for across every Mitsubishi V1 remote. Instead a frame is recognized by
+ * its structure, right before the gap that ends it: the last MITSUBISHI_V1_DATA_BITS bits, if
+ * they start 0001, end in 1, carry the fix byte 0xE0, and are preceded by at least
+ * MITSUBISHI_V1_MIN_PREAMBLE_BITS equal bits (the preamble, read in either phase).
+ */
 static void mitsubishi_v1_process_frame(SubGhzProtocolDecoderMitsubishiV1* instance) {
     uint16_t n = instance->bit_count;
-    if(n < 88) return;
-    int32_t sync_pos = mitsubishi_v1_find_sync(instance->all_bits, n);
-    if(sync_pos < 0) return;
+    if(n < MITSUBISHI_V1_DATA_BITS) {
+        mitsubishi_v1_reset_accum(instance);
+        return;
+    }
 
-    int32_t data_start = sync_pos;
-    int32_t data_len = (int32_t)n - data_start;
-    if(data_len > 96) data_len = 96;
-    if(data_len < 88) return;
+    int32_t data_start = (int32_t)n - MITSUBISHI_V1_DATA_BITS;
+    const uint8_t* frame = &instance->all_bits[data_start];
+
+    int32_t preamble_start = data_start - MITSUBISHI_V1_MIN_PREAMBLE_BITS;
+    if(preamble_start < 0) {
+        mitsubishi_v1_reset_accum(instance);
+        return;
+    }
+    uint8_t lead_bit = instance->all_bits[preamble_start];
+    for(int32_t i = preamble_start; i < data_start; i++) {
+        if(instance->all_bits[i] != lead_bit) {
+            mitsubishi_v1_reset_accum(instance);
+            return;
+        }
+    }
+
+    if(!(frame[0] == 0 && frame[1] == 0 && frame[2] == 0 && frame[3] == 1)) {
+        mitsubishi_v1_reset_accum(instance);
+        return;
+    }
+    if(frame[MITSUBISHI_V1_DATA_BITS - 1] != 1) {
+        mitsubishi_v1_reset_accum(instance);
+        return;
+    }
 
     uint64_t data = 0;
-    int32_t take = data_len < 64 ? data_len : 64;
-    for(int32_t i = 0; i < take; i++) {
-        data = (data << 1) | (instance->all_bits[data_start + i] & 1U);
+    for(int32_t i = 0; i < 64; i++) {
+        data = (data << 1) | (frame[i] & 1U);
     }
 
     uint64_t hop = 0;
-    int32_t hop_bits = 0;
-    int32_t hop_end = data_len < 96 ? data_len : 96;
-    for(int32_t i = 54; i < hop_end; i++) {
-        hop = (hop << 1) | (instance->all_bits[data_start + i] & 1U);
-        hop_bits++;
+    for(int32_t i = 54; i < MITSUBISHI_V1_DATA_BITS; i++) {
+        hop = (hop << 1) | (frame[i] & 1U);
     }
-    if(hop_bits < 42) hop <<= (42 - hop_bits);
 
     uint8_t fix = (uint8_t)((data >> 24) & 0xFFU);
     uint8_t btn = (uint8_t)((data >> 20) & 0x0FU);
