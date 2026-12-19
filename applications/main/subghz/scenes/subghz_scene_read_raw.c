@@ -458,7 +458,17 @@ bool subghz_scene_read_raw_on_event(void* context, SceneManagerEvent event) {
                     scene_manager_next_scene(subghz->scene_manager, SubGhzSceneMoreRAW);
                     consumed = true;
                 } else {
-                    furi_crash("SubGhz: RAW file name update error.");
+                    /* No "File_name" field: the shared fff_data currently holds a
+                     * decoded protocol's own serialized fields (no RAW file behind
+                     * it), not a RAW capture - More has nothing to act on here, so
+                     * bail out gracefully instead of crashing the whole app. */
+                    FURI_LOG_E(TAG, "RAW file name update error (no RAW file loaded)");
+                    if(!scene_manager_search_and_switch_to_previous_scene(
+                           subghz->scene_manager, SubGhzSceneStart)) {
+                        scene_manager_stop(subghz->scene_manager);
+                        view_dispatcher_stop(subghz->view_dispatcher);
+                    }
+                    consumed = true;
                 }
             } else {
                 if(!scene_manager_search_and_switch_to_previous_scene(
