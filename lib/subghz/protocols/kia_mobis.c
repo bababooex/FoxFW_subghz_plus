@@ -17,9 +17,9 @@
  * reads this signal.
  *
  * Air format: 2-FSK Manchester, Te=194.8us. A burst: at least 6 one bits,
- * then a fixed 16-bit word (0x6AC2), then the 72-bit frame - found the
- * same way as gm_rfa.c (a rolling window + a run-length gate), except the
- * run here is of ONE bits, not zeros. No checksum exists, but unlike
+ * then a fixed 16-bit word, then the 72-bit frame - found the same way as
+ * gm_rfa.c (a rolling window + a run-length gate), except the run here is
+ * of ONE bits, not zeros. No checksum exists, but unlike
  * kia_denso.c/kia_forte.c no repeat-confirmation is used either (KAT
  * reports every valid burst on its own) - the 16-bit word already makes a
  * chance match unlikely enough on its own.
@@ -30,11 +30,18 @@
  * bits that change with every press (no known cipher: KAT tried every
  * common CRC-8 polynomial, a sum and an XOR over the obvious spans and
  * none held). No fob ID in the clear.
+ *
+ * KIA_MOBIS_WORD below is corrected from KAT's documented 0x6AC2: that
+ * value never occurs in a real K7 capture (checked with a JS simulation
+ * of this decoder's exact bit extraction). 0x953D does, right before a
+ * 72-bit frame whose first 28 bits read as a smoothly-stepping counter
+ * across 11 bursts in a row (268435445..268435453) - 0x6AC2 was
+ * mistranscribed somewhere along the way.
  */
 
 #define KIA_MOBIS_TE 195u
 #define KIA_MOBIS_TOL 60u
-#define KIA_MOBIS_WORD 0x6AC2u /* 16 bits */
+#define KIA_MOBIS_WORD 0x953Du /* 16 bits */
 #define KIA_MOBIS_WORD_BITS 16u
 #define KIA_MOBIS_MIN_ONES 6u
 #define KIA_MOBIS_FRAME_BYTES 9u /* 72 bits */

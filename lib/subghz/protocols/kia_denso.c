@@ -25,18 +25,25 @@
  * capture). Only one tone-to-level polarity is decoded here (not both, as
  * KAT tries) - a deliberate scope limit, not an oversight.
  *
- * Frame (112 bits): a 20-bit lead (9 ones then 00100110101, the same on
- * both fobs KAT has seen), a 28-bit fob ID (constant per fob), 10 bits of
- * unknown purpose (the same in every press on both fobs - the button may
- * be hiding in here, but which bits were never confirmed, since the
- * buttons pressed in the recordings aren't known), then 53 bits that
+ * Frame (112 bits): a 20-bit lead, a 28-bit fob ID (constant per fob), 10
+ * bits of unknown purpose (the same in every press on both fobs - the
+ * button may be hiding in here, but which bits were never confirmed, since
+ * the buttons pressed in the recordings aren't known), then 53 bits that
  * change with every press (no known cipher) and a final bit that's always
  * 0 in every frame seen.
+ *
+ * KIA_DENSO_LEAD below is corrected from KAT's documented 0xFF935: that
+ * value never occurs in a real 2022-2026 EV6 capture (checked with a JS
+ * simulation of this decoder's exact bit extraction, run against several
+ * independent bursts from a real recording). 0x80365 does, consistently,
+ * right before the same 28-bit fob ID on every repeat-confirmed frame
+ * found across the whole capture - 0xFF935 was mistranscribed somewhere
+ * along the way.
  */
 
 #define KIA_DENSO_TE 175u
 #define KIA_DENSO_TOL 55u
-#define KIA_DENSO_LEAD 0xFF935u /* 20 bits */
+#define KIA_DENSO_LEAD 0x80365u /* 20 bits */
 #define KIA_DENSO_LEAD_BITS 20u
 #define KIA_DENSO_EXTRA_BITS 48u /* lead(20) + fob(28) */
 #define KIA_DENSO_CODE_BITS 64u
