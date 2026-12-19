@@ -63,7 +63,7 @@ void subghz_last_settings_load(SubGhzLastSettings* instance, size_t preset_count
     instance->rssi = SUBGHZ_RAW_THRESHOLD_DEFAULT;
     instance->predefined_index = 0;
     instance->auto_save = false;
-    instance->capture_unknown_raw = true;
+    instance->capture_unknown_raw = false;
     instance->hopping_threshold = -90.0f;
     instance->enable_preset_hopping = false;
     instance->preset_hopping_threshold = SUBGHZ_LAST_SETTING_DEFAULT_PRESET_HOPPING_THRESHOLD;
@@ -191,7 +191,7 @@ void subghz_last_settings_load(SubGhzLastSettings* instance, size_t preset_count
                    SUBGHZ_LAST_SETTING_FIELD_CAPTURE_UNKNOWN_RAW,
                    &instance->capture_unknown_raw,
                    1)) {
-                instance->capture_unknown_raw = true; /* default ON for older settings files */
+                instance->capture_unknown_raw = false; /* default OFF for older settings files */
                 flipper_format_rewind(fff_data_file);
             }
             uint32_t tx_power = 0;

@@ -135,6 +135,12 @@ void subghz_protocol_decoder_bin_raw_data_input_rssi(
 
 bool subghz_protocol_secplus_v1_check_fixed(uint32_t fixed);
 
+/* Fiat V2 (fiat_v2.c): the cipher-relevant button nibble / 10-bit control for one of the 4
+ * IV polarity combos, derived from a captured 14-byte raw frame. Used by fox_hitag2_hell to
+ * sweep all combos without knowing the fob's polarity in advance. */
+uint8_t subghz_protocol_fiat_v2_iv_button_for_combo(const uint8_t* raw, uint8_t combo);
+uint16_t subghz_protocol_fiat_v2_iv_control_for_combo(const uint8_t* raw, uint8_t combo);
+
 #ifdef __cplusplus
 }
 #endif

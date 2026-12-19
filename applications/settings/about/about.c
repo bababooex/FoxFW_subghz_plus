@@ -75,7 +75,7 @@ static DialogMessageButton compliance_screen(DialogsApp* dialogs, DialogMessage*
 static DialogMessageButton foxfw_info_screen(DialogsApp* dialogs, DialogMessage* message) {
     DialogMessageButton result;
 
-    const char* screen_header = "Fox Firmware v2.0\n";
+    const char* screen_header = "Fox Firmware SUBGHZ+\n";
 
     const char* screen_text = "Firmware Provided for lawful\nuse ONLY! Using it to conduct\nillegal activities may lead to\nprosecution or jail time.";
 
@@ -105,6 +105,22 @@ static DialogMessageButton foxfw_info_screen2(DialogsApp* dialogs, DialogMessage
 }
 
 static DialogMessageButton foxfw_info_screen3(DialogsApp* dialogs, DialogMessage* message) {
+    DialogMessageButton result;
+
+    const char* screen_header = "FW Mods\n";
+
+    const char* screen_text = "Idea and verifications\n@bababooex\nCode additions/changes\nClaude";
+
+    dialog_message_set_header(message, screen_header, 0, 0, AlignLeft, AlignTop);
+    dialog_message_set_text(message, screen_text, 0, 11, AlignLeft, AlignTop);
+    result = dialog_message_show(dialogs, message);
+    dialog_message_set_header(message, NULL, 0, 0, AlignLeft, AlignTop);
+    dialog_message_set_text(message, NULL, 0, 0, AlignLeft, AlignTop);
+
+    return result;
+}
+
+static DialogMessageButton foxfw_info_screen4(DialogsApp* dialogs, DialogMessage* message) {
      DialogMessageButton result;
 
     const char* screen_header = "        Special Thanks\n";
@@ -121,7 +137,7 @@ static DialogMessageButton foxfw_info_screen3(DialogsApp* dialogs, DialogMessage
 
 }
 
-static DialogMessageButton foxfw_info_screen4(DialogsApp* dialogs, DialogMessage* message) {
+static DialogMessageButton foxfw_info_screen5(DialogsApp* dialogs, DialogMessage* message) {
      DialogMessageButton result;
 
     const char* screen_header = " Friends of FoxFW Team\n";
@@ -137,7 +153,7 @@ static DialogMessageButton foxfw_info_screen4(DialogsApp* dialogs, DialogMessage
 
 }
 
-static DialogMessageButton foxfw_info_screen5(DialogsApp* dialogs, DialogMessage* message) {
+static DialogMessageButton foxfw_info_screen6(DialogsApp* dialogs, DialogMessage* message) {
      DialogMessageButton result;
 
     const char* screen_header = "      TO MY LOVE\n";
@@ -230,6 +246,7 @@ const AboutDialogScreen about_screens[] = {
     foxfw_info_screen3,
     foxfw_info_screen4,
     foxfw_info_screen5,
+    foxfw_info_screen6,
     product_screen,
     compliance_screen,
     address_screen,

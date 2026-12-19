@@ -1,4 +1,5 @@
 #include "fiat_v2.h"
+#include "public_api.h"
 
 #include "common.h"
 #include "../encode_plugin.h"

@@ -1,4 +1,6 @@
 #include "helpers/hitag2_bf.h"
+#include <lib/subghz/protocols/fiat_v2.h>
+#include <lib/subghz/protocols/public_api.h>
 
 #include <furi.h>
 #include <gui/gui.h>
@@ -15,9 +17,23 @@
 #define TAG "FoxHitag2Hell"
 
 #define FIAT_V1_PROTOCOL_NAME "Fiat V1"
+#define FIAT_V2_PROTOCOL_NAME "Fiat V2"
 #define HITAG2_HELL_MAX_SCAN_FILES 64U
 #define HITAG2_HELL_REDRAW_MS 100
 #define HITAG2_HELL_SUBGHZ_DIR "/ext/subghz"
+#define HITAG2_HELL_RAW_BYTES 14U
+
+/* What a capture resolves to depends on its "IV combo" for Fiat V2 (button/control polarity -
+ * see fiat_v2.h), which isn't known until a key is found. So raw Fiat V2 captures are kept as
+ * the 14-byte frame and re-resolved per combo at attempt time, not as a fixed button/control. */
+typedef struct {
+    uint32_t uid;
+    uint32_t hop;
+    bool is_fiat_v2;
+    uint8_t raw[HITAG2_HELL_RAW_BYTES];
+    uint16_t v1_control;
+    uint8_t v1_button;
+} Hitag2HellPendingCapture;
 
 typedef struct {
     Gui* gui;
@@ -49,41 +65,91 @@ typedef struct {
     uint32_t eta_sec;
     uint8_t captures;
     char message[160];
+
+    Hitag2HellPendingCapture pending[SUBGHZ_HITAG2_BF_MAX_CAPTURES];
+    uint8_t pending_count;
+    bool has_fiat_v2;
+    uint8_t levels_mask;
 } Hitag2HellApp;
 
-static bool hitag2_hell_extract_capture(
+/* Fiat V2's own "Btn"/"Cnt" fields are the *display* button/counter, not the cipher IV's
+ * button nibble/control bits (fiat_v2.c re-derives those from the raw frame per IV "combo" -
+ * one of 4 button/control polarity pairings, since which polarity a given FCA fob actually
+ * uses isn't known until a key is found). So a Fiat V2 capture is kept as its raw 14-byte frame
+ * and resolved to a button/control pair per combo at attempt time (see hitag2_hell_thread),
+ * not as a single fixed pair the way a Fiat V1 capture is. */
+static bool hitag2_hell_extract_capture_full(
     FlipperFormat* fff,
     uint32_t* uid_out,
-    uint16_t* control_out,
-    uint8_t* button_out,
-    uint32_t* hop_out) {
+    uint32_t* hop_out,
+    bool* is_fiat_v2_out,
+    uint8_t raw_out[HITAG2_HELL_RAW_BYTES],
+    uint16_t* v1_control_out,
+    uint8_t* v1_button_out) {
     FuriString* proto = furi_string_alloc();
     bool is_fiat_v1 = false;
+    bool is_fiat_v2 = false;
     flipper_format_rewind(fff);
     if(flipper_format_read_string(fff, "Protocol", proto)) {
         is_fiat_v1 = furi_string_equal_str(proto, FIAT_V1_PROTOCOL_NAME);
+        is_fiat_v2 = furi_string_equal_str(proto, FIAT_V2_PROTOCOL_NAME);
     }
     furi_string_free(proto);
-    if(!is_fiat_v1) return false;
+    if(!is_fiat_v1 && !is_fiat_v2) return false;
 
-    uint32_t serial = 0, cnt = 0, btn = 0, hop = 0;
+    uint32_t serial = 0, hop = 0;
     flipper_format_rewind(fff);
     if(!flipper_format_read_uint32(fff, "Serial", &serial, 1)) return false;
-    flipper_format_rewind(fff);
-    if(!flipper_format_read_uint32(fff, "Cnt", &cnt, 1)) return false;
-    flipper_format_rewind(fff);
-    if(!flipper_format_read_uint32(fff, "Btn", &btn, 1)) return false;
     flipper_format_rewind(fff);
     if(!flipper_format_read_uint32(fff, "Hop", &hop, 1)) return false;
 
     *uid_out = serial;
-    *control_out = (uint16_t)(cnt & 0x03FFU);
-    *button_out = (uint8_t)(btn & 0x0FU);
     *hop_out = hop;
+    *is_fiat_v2_out = is_fiat_v2;
+    memset(raw_out, 0, HITAG2_HELL_RAW_BYTES);
+    *v1_control_out = 0;
+    *v1_button_out = 0;
+
+    if(is_fiat_v2) {
+        flipper_format_rewind(fff);
+        if(!flipper_format_read_hex(fff, "Raw", raw_out, HITAG2_HELL_RAW_BYTES)) return false;
+        return true;
+    }
+
+    uint32_t cnt = 0, btn = 0;
+    flipper_format_rewind(fff);
+    if(!flipper_format_read_uint32(fff, "Cnt", &cnt, 1)) return false;
+    flipper_format_rewind(fff);
+    if(!flipper_format_read_uint32(fff, "Btn", &btn, 1)) return false;
+
+    *v1_control_out = (uint16_t)(cnt & 0x03FFU);
+    *v1_button_out = (uint8_t)(btn & 0x0FU);
     return true;
 }
 
+/* Records a resolved capture (combo 0's bf dedup already keeps this 1:1 with real presses) so
+ * hitag2_hell_thread can re-resolve it per IV combo. */
+static void hitag2_hell_pending_add(
+    Hitag2HellApp* app,
+    uint32_t uid,
+    uint32_t hop,
+    bool is_fiat_v2,
+    const uint8_t raw[HITAG2_HELL_RAW_BYTES],
+    uint16_t v1_control,
+    uint8_t v1_button) {
+    if(app->pending_count >= SUBGHZ_HITAG2_BF_MAX_CAPTURES) return;
+    Hitag2HellPendingCapture* p = &app->pending[app->pending_count++];
+    p->uid = uid;
+    p->hop = hop;
+    p->is_fiat_v2 = is_fiat_v2;
+    memcpy(p->raw, raw, HITAG2_HELL_RAW_BYTES);
+    p->v1_control = v1_control;
+    p->v1_button = v1_button;
+    if(is_fiat_v2) app->has_fiat_v2 = true;
+}
+
 static uint8_t hitag2_hell_scan_directory_for_captures(
+    Hitag2HellApp* app,
     SubGhzHitag2Bf* bf,
     const char* main_path,
     uint32_t target_uid) {
@@ -119,13 +185,23 @@ static uint8_t hitag2_hell_scan_directory_for_captures(
                 "%s/%s", furi_string_get_cstr(dir_path), name_buf);
             FlipperFormat* fff = flipper_format_file_alloc(storage);
             if(flipper_format_file_open_existing(fff, furi_string_get_cstr(full_path))) {
-                uint32_t uid;
-                uint16_t control;
-                uint8_t button;
-                uint32_t hop;
-                if(hitag2_hell_extract_capture(fff, &uid, &control, &button, &hop)) {
+                uint32_t uid, hop;
+                bool is_v2;
+                uint8_t raw[HITAG2_HELL_RAW_BYTES];
+                uint16_t v1_control;
+                uint8_t v1_button;
+                if(hitag2_hell_extract_capture_full(
+                       fff, &uid, &hop, &is_v2, raw, &v1_control, &v1_button)) {
                     if(uid == target_uid) {
+                        uint16_t control = is_v2 ?
+                            subghz_protocol_fiat_v2_iv_control_for_combo(raw, 0U) :
+                            v1_control;
+                        uint8_t button = is_v2 ?
+                            subghz_protocol_fiat_v2_iv_button_for_combo(raw, 0U) :
+                            v1_button;
                         if(subghz_hitag2_bf_add_capture(bf, uid, control, button, hop)) {
+                            hitag2_hell_pending_add(
+                                app, uid, hop, is_v2, raw, v1_control, v1_button);
                             added++;
                             if(subghz_hitag2_bf_get_capture_count(bf) >=
                                SUBGHZ_HITAG2_BF_MAX_CAPTURES) {
@@ -220,16 +296,56 @@ static bool hitag2_hell_progress_cb(
     return true;
 }
 
+/* Builds a fresh bf from the pending captures, resolved for one IV combo (Fiat V1 captures
+ * ignore combo - they have no such ambiguity). Swaps it into app->bf under the mutex so the
+ * UI thread's cancel button always targets the bf actually running. */
+static SubGhzHitag2Bf* hitag2_hell_build_bf_for_combo(Hitag2HellApp* app, uint8_t combo) {
+    SubGhzHitag2Bf* bf = subghz_hitag2_bf_alloc();
+    for(uint8_t i = 0; i < app->pending_count; i++) {
+        const Hitag2HellPendingCapture* p = &app->pending[i];
+        uint16_t control = p->is_fiat_v2 ?
+            subghz_protocol_fiat_v2_iv_control_for_combo(p->raw, combo) :
+            p->v1_control;
+        uint8_t button = p->is_fiat_v2 ?
+            subghz_protocol_fiat_v2_iv_button_for_combo(p->raw, combo) :
+            p->v1_button;
+        subghz_hitag2_bf_add_capture(bf, p->uid, control, button, p->hop);
+    }
+    subghz_hitag2_bf_set_levels(bf, app->levels_mask);
+
+    furi_mutex_acquire(app->mutex, FuriWaitForever);
+    SubGhzHitag2Bf* old_bf = app->bf;
+    app->bf = bf;
+    furi_mutex_release(app->mutex);
+    if(old_bf) subghz_hitag2_bf_free(old_bf);
+
+    if(app->user_cancel) subghz_hitag2_bf_request_cancel(bf);
+    return bf;
+}
+
 static int32_t hitag2_hell_thread(void* context) {
     Hitag2HellApp* app = context;
 
-    bool success = subghz_hitag2_bf_run(app->bf, hitag2_hell_progress_cb, app);
-
+    /* A Fiat V1 capture's button/control is unambiguous; a Fiat V2 one has 4 possible IV
+     * combos (see hitag2_hell_build_bf_for_combo) and which one a given fob really uses isn't
+     * known without the key, so every combo is tried in turn until one succeeds. */
+    uint8_t combo_count = app->has_fiat_v2 ? FIAT_V2_IV_COMBO_COUNT : 1U;
+    bool success = false;
     uint8_t found_key[6] = {0};
     uint32_t found_epoch = 0;
     uint8_t found_level = 0;
+    uint64_t total_keys_tested = 0;
+
+    for(uint8_t combo = 0; combo < combo_count && !success && !app->user_cancel; combo++) {
+        SubGhzHitag2Bf* bf = hitag2_hell_build_bf_for_combo(app, combo);
+        success = subghz_hitag2_bf_run(bf, hitag2_hell_progress_cb, app);
+        total_keys_tested += subghz_hitag2_bf_get_total_keys_tested(bf);
+        if(success) {
+            subghz_hitag2_bf_get_result(bf, found_key, &found_epoch, &found_level);
+        }
+    }
+
     if(success) {
-        subghz_hitag2_bf_get_result(app->bf, found_key, &found_epoch, &found_level);
         hitag2_hell_write_key_to_file(
             furi_string_get_cstr(app->file_path), found_key, found_epoch);
     }
@@ -266,7 +382,7 @@ static int32_t hitag2_hell_thread(void* context) {
             app->message,
             sizeof(app->message),
             "Tried %lu keys.\n%u capture%s used.\nAdd fobs or SD dict.",
-            (unsigned long)subghz_hitag2_bf_get_total_keys_tested(app->bf),
+            (unsigned long)total_keys_tested,
             app->captures,
             app->captures == 1 ? "" : "s");
     }
@@ -518,9 +634,11 @@ int32_t fox_hitag2_hell_app(void* p) {
 
     bool have_capture = false;
     uint32_t uid = 0;
-    uint16_t control = 0;
-    uint8_t button = 0;
     uint32_t hop = 0;
+    bool is_v2 = false;
+    uint8_t raw[HITAG2_HELL_RAW_BYTES];
+    uint16_t v1_control = 0;
+    uint8_t v1_button = 0;
 
     if(furi_string_size(app->file_path) == 0) {
         strlcpy(app->message, "No signal file given.", sizeof(app->message));
@@ -529,8 +647,8 @@ int32_t fox_hitag2_hell_app(void* p) {
         FlipperFormat* fff = flipper_format_file_alloc(storage);
         bool is_raw_capture = false;
         if(flipper_format_file_open_existing(fff, furi_string_get_cstr(app->file_path))) {
-            have_capture =
-                hitag2_hell_extract_capture(fff, &uid, &control, &button, &hop);
+            have_capture = hitag2_hell_extract_capture_full(
+                fff, &uid, &hop, &is_v2, raw, &v1_control, &v1_button);
             if(!have_capture) {
                 FuriString* proto = furi_string_alloc();
                 flipper_format_rewind(fff);
@@ -547,31 +665,35 @@ int32_t fox_hitag2_hell_app(void* p) {
             if(is_raw_capture) {
                 strlcpy(
                     app->message,
-                    "RAW capture. Decode &\nsave as Fiat V1 first,\nthen run Hitag2Hell.",
+                    "RAW capture. Decode &\nsave as Fiat V1/V2 first,\nthen run Hitag2Hell.",
                     sizeof(app->message));
             } else {
-                strlcpy(app->message, "Not a Fiat V1 signal.", sizeof(app->message));
+                strlcpy(app->message, "Not a Fiat V1/V2 signal.", sizeof(app->message));
             }
         }
     }
 
     if(have_capture) {
+        uint16_t control = is_v2 ?
+            subghz_protocol_fiat_v2_iv_control_for_combo(raw, 0U) :
+            v1_control;
+        uint8_t button = is_v2 ? subghz_protocol_fiat_v2_iv_button_for_combo(raw, 0U) :
+                                  v1_button;
         app->bf = subghz_hitag2_bf_alloc();
         subghz_hitag2_bf_add_capture(app->bf, uid, control, button, hop);
+        hitag2_hell_pending_add(app, uid, hop, is_v2, raw, v1_control, v1_button);
         hitag2_hell_scan_directory_for_captures(
-            app->bf, furi_string_get_cstr(app->file_path), uid);
+            app, app->bf, furi_string_get_cstr(app->file_path), uid);
 
         bool full_recovery = subghz_hitag2_bf_get_capture_count(app->bf) >= 2;
         if(full_recovery) {
-            subghz_hitag2_bf_set_levels(app->bf, 0xFFU);
+            app->levels_mask = 0xFFU;
         } else {
-            subghz_hitag2_bf_set_levels(
-                app->bf,
-                (uint8_t)(
-                    (1U << SubGhzHitag2BfLevelKnown) |
-                    (1U << SubGhzHitag2BfLevelFlashDict) |
-                    (1U << SubGhzHitag2BfLevelSDDict)));
+            app->levels_mask = (uint8_t)(
+                (1U << SubGhzHitag2BfLevelKnown) | (1U << SubGhzHitag2BfLevelFlashDict) |
+                (1U << SubGhzHitag2BfLevelSDDict));
         }
+        subghz_hitag2_bf_set_levels(app->bf, app->levels_mask);
 
         furi_mutex_acquire(app->mutex, FuriWaitForever);
         app->captures = subghz_hitag2_bf_get_capture_count(app->bf);
@@ -641,14 +763,27 @@ int32_t fox_hitag2_hell_app(void* p) {
                             FlipperFormat* af = flipper_format_file_alloc(st);
                             if(flipper_format_file_open_existing(
                                    af, furi_string_get_cstr(picked))) {
-                                uint32_t a_uid = 0;
-                                uint16_t a_ctrl = 0;
-                                uint8_t a_btn = 0;
-                                uint32_t a_hop = 0;
-                                if(hitag2_hell_extract_capture(
-                                       af, &a_uid, &a_ctrl, &a_btn, &a_hop)) {
+                                uint32_t a_uid = 0, a_hop = 0;
+                                bool a_is_v2 = false;
+                                uint8_t a_raw[HITAG2_HELL_RAW_BYTES];
+                                uint16_t a_v1_ctrl = 0;
+                                uint8_t a_v1_btn = 0;
+                                if(hitag2_hell_extract_capture_full(
+                                       af, &a_uid, &a_hop, &a_is_v2, a_raw, &a_v1_ctrl,
+                                       &a_v1_btn)) {
+                                    uint16_t a_ctrl = a_is_v2 ?
+                                        subghz_protocol_fiat_v2_iv_control_for_combo(a_raw, 0U) :
+                                        a_v1_ctrl;
+                                    uint8_t a_btn = a_is_v2 ?
+                                        subghz_protocol_fiat_v2_iv_button_for_combo(a_raw, 0U) :
+                                        a_v1_btn;
                                     added = subghz_hitag2_bf_add_capture(
                                         app->bf, a_uid, a_ctrl, a_btn, a_hop);
+                                    if(added) {
+                                        hitag2_hell_pending_add(
+                                            app, a_uid, a_hop, a_is_v2, a_raw, a_v1_ctrl,
+                                            a_v1_btn);
+                                    }
                                 }
                             }
                             flipper_format_free(af);
@@ -659,7 +794,8 @@ int32_t fox_hitag2_hell_app(void* p) {
                         furi_mutex_acquire(app->mutex, FuriWaitForever);
                         app->captures = subghz_hitag2_bf_get_capture_count(app->bf);
                         if(app->captures >= 2) {
-                            subghz_hitag2_bf_set_levels(app->bf, 0xFFU);
+                            app->levels_mask = 0xFFU;
+                            subghz_hitag2_bf_set_levels(app->bf, app->levels_mask);
                             app->choice_mode = false;
                             app->pending_start = true;
                             snprintf(

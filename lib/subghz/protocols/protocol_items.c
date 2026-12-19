@@ -129,7 +129,7 @@ const SubGhzProtocol* const subghz_protocol_registry_items[] = {
     &subghz_protocol_audi_v2,
     &subghz_protocol_audi_v3,
     &subghz_protocol_bmw_fzv, /* shares Nissan V0's physical layer; registered ahead of it */
-    //&subghz_protocol_nissan_v0, // disabled: flash budget, overlaps C2 with isuzu_static+isuzu_rolling enabled
+    &subghz_protocol_nissan_v0, // disabled: flash budget, overlaps C2 with isuzu_static+isuzu_rolling enabled
     &subghz_protocol_vag_polo,
     &subghz_protocol_chevrolet_v0,
     &subghz_protocol_mazda_v1,
@@ -194,7 +194,7 @@ const SubGhzProtocol* const subghz_protocol_registry_items[] = {
     &subghz_protocol_lexus_ux,
     &subghz_protocol_honda_kr5v2x1x,
     //doesnt decode, hard to do on flipper and takes too much space anyways
-    &subghz_protocol_isuzu_static,
+    //&subghz_protocol_isuzu_static,
     &subghz_protocol_isuzu_rolling,
     //already done, so this is duplicate
     //&subghz_protocol_hkr,

@@ -37,5 +37,6 @@ LevelDuration subghz_protocol_encoder_fiat_v2_yield(void* context);
 
 #define FIAT_V2_IV_COMBO_COUNT 4U
 
-uint8_t subghz_protocol_fiat_v2_iv_button_for_combo(const uint8_t* raw, uint8_t combo);
-uint16_t subghz_protocol_fiat_v2_iv_control_for_combo(const uint8_t* raw, uint8_t combo);
+/* subghz_protocol_fiat_v2_iv_button_for_combo / _iv_control_for_combo: declared in
+ * public_api.h (the SDK-exported surface), since fox_hitag2_hell (an external .fap) calls
+ * them and api_symbols.csv only discovers symbols declared in headers it lists. */

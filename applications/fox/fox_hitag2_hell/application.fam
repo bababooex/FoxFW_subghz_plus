@@ -9,6 +9,6 @@ App(
     stack_size=2 * 1024,
     order=51,
     fap_category="System/Includes",
-    fap_description="Fiat V1 Hitag2 key recovery: known-key/dictionary/heuristic cascade plus a bitsliced Hitag2Hell guess-and-determine attack",
+    fap_description="Fiat V1/V2 Hitag2 key recovery: known-key/dictionary/heuristic cascade plus a bitsliced Hitag2Hell guess-and-determine attack",
     fap_version=(1, 0),
 )

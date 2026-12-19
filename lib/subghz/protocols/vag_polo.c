@@ -14,6 +14,9 @@
 #define VAG_POLO_TE_DELTA    130
 #define VAG_POLO_EVENT_TOL   (VAG_POLO_TE_DELTA + 20)
 #define VAG_POLO_SYNC        0x3F91
+/* 2020 VW Atlas (North America, 315 MHz): same 80-bit frame, different sync, and two extra
+ * one-hot button nibbles (0xD Trunk, 0xF Remote start) only valid behind this sync - per KAT. */
+#define VAG_POLO_SYNC_ATLAS  0x3FCD
 #define VAG_POLO_PRE_ONES    32
 #define VAG_POLO_DATA_BITS   80
 #define VAG_POLO_BYTES       10
@@ -41,6 +44,7 @@ struct SubGhzProtocolDecoderVagPolo {
     uint8_t btn;
     uint8_t button_raw;
     uint16_t hdr16;
+    bool atlas;
 };
 SUBGHZ_ASSERT_DECODER_COMMON_LAYOUT(SubGhzProtocolDecoderVagPolo);
 
@@ -66,6 +70,7 @@ static void vag_polo_rearm(SubGhzProtocolDecoderVagPolo* instance) {
     instance->sync_reg = 0;
     instance->pre_ones = 0;
     instance->pbits = 0;
+    instance->atlas = false;
     for(uint8_t i = 0; i < VAG_POLO_BYTES; i++) instance->payload[i] = 0;
 }
 
@@ -76,7 +81,16 @@ static void vag_polo_commit(SubGhzProtocolDecoderVagPolo* instance) {
 
     uint32_t serial = ((uint32_t)p[1] << 24) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 8) |
                       (uint32_t)p[4];
-    uint8_t btn = (hi == 0x7) ? 1 : 2;
+    uint8_t btn;
+    if(hi == 0x7) {
+        btn = 1; /* Unlock */
+    } else if(instance->atlas && hi == 0xD) {
+        btn = 3; /* Trunk (Atlas only) */
+    } else if(instance->atlas && hi == 0xF) {
+        btn = 4; /* Remote start (Atlas only) */
+    } else {
+        btn = 2; /* Lock */
+    }
 
     uint64_t data = 0;
     for(uint8_t i = 2; i < VAG_POLO_BYTES; i++) data = (data << 8) | p[i];
@@ -146,7 +160,9 @@ void subghz_protocol_decoder_vag_polo_feed(void* context, bool level, uint32_t d
                 instance->sync_reg = 0;
                 break;
             }
-            if(instance->sync_reg == VAG_POLO_SYNC && instance->pre_ones >= VAG_POLO_PRE_ONES) {
+            if((instance->sync_reg == VAG_POLO_SYNC || instance->sync_reg == VAG_POLO_SYNC_ATLAS) &&
+               instance->pre_ones >= VAG_POLO_PRE_ONES) {
+                instance->atlas = (instance->sync_reg == VAG_POLO_SYNC_ATLAS);
                 instance->pbits = 0;
                 for(uint8_t i = 0; i < VAG_POLO_BYTES; i++) instance->payload[i] = 0;
                 instance->parser_step = VagPoloStepData;
@@ -172,7 +188,9 @@ void subghz_protocol_decoder_vag_polo_feed(void* context, bool level, uint32_t d
             instance->pbits++;
             if(instance->pbits >= VAG_POLO_DATA_BITS) {
                 uint8_t hi = (instance->payload[0] >> 4) & 0x0F;
-                if(hi == 0x7 || hi == 0xB) {
+                bool known = (hi == 0x7 || hi == 0xB) ||
+                             (instance->atlas && (hi == 0xD || hi == 0xF));
+                if(known) {
                     vag_polo_commit(instance);
                 }
                 vag_polo_rearm(instance);
