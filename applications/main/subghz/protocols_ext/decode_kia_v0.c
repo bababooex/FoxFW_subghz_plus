@@ -248,6 +248,25 @@ static const char* kia_v0_button_name(uint8_t button, uint8_t type) {
             return "??";
         }
     }
+    if(type == KIA_V0_TYPE_MITSU) {
+        /* Same bit position/mask as the original mitsubishi_v0a.c (button = (data >>
+         * 8) & 0xF), but a different name table than Kia's own 0x01..0x04 - button 0
+         * ("Unknown") is a real, expected value here, not a parse failure, and 4 is
+         * "Horn", not "Panic". Falling through to Kia's switch below showed "??"
+         * for every Mitsubishi frame whose button was 0, and "Panic" for Horn (4). */
+        switch(button) {
+        case 0x01:
+            return "Lock";
+        case 0x02:
+            return "Unlock";
+        case 0x03:
+            return "Trunk";
+        case 0x04:
+            return "Horn";
+        default:
+            return "Unknown";
+        }
+    }
     switch(button) {
     case 0x01:
         return "Lock";
