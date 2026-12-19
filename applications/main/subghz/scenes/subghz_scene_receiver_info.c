@@ -512,6 +512,10 @@ bool subghz_scene_receiver_info_on_event(void* context, SceneManagerEvent event)
                     subghz->state_notifications = SubGhzNotificationStateIDLE;
                     scene_manager_next_scene(subghz->scene_manager, SubGhzSceneFiatV1KeyMethod);
                     return true;
+                } else if(act == SubGhzRecoveryActionFiatV2) {
+                    subghz->state_notifications = SubGhzNotificationStateIDLE;
+                    scene_manager_next_scene(subghz->scene_manager, SubGhzSceneFiatV2KeyResult);
+                    return true;
                 } else if(act == SubGhzRecoveryActionSeedBf) {
                     subghz->state_notifications = SubGhzNotificationStateIDLE;
                     scene_manager_next_scene(subghz->scene_manager, SubGhzSceneSeedBf);

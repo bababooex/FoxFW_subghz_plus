@@ -153,6 +153,7 @@ bool subghz_signal_needs_decrypt(FlipperFormat* flipper_format);
 typedef enum {
     SubGhzRecoveryActionNone = 0,
     SubGhzRecoveryActionHitag,
+    SubGhzRecoveryActionFiatV2,
     SubGhzRecoveryActionSeedBf,
     SubGhzRecoveryActionDecrypt,
     SubGhzRecoveryActionKeeloq,

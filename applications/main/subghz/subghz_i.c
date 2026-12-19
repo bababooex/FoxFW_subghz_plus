@@ -478,7 +478,8 @@ bool subghz_signal_needs_decrypt(FlipperFormat* flipper_format) {
                 needs = true;
             }
             furi_string_free(type_str);
-        } else if(furi_string_equal_str(proto, "Fiat V1")) {
+        } else if(
+            furi_string_equal_str(proto, "Fiat V1") || furi_string_equal_str(proto, "Fiat V2")) {
             flipper_format_rewind(flipper_format);
             if(!flipper_format_key_exist(flipper_format, "Hitag2 Key")) {
                 needs = true;
@@ -493,6 +494,8 @@ bool subghz_signal_needs_decrypt(FlipperFormat* flipper_format) {
 const char* subghz_recovery_action_label(SubGhzRecoveryAction action) {
     switch(action) {
     case SubGhzRecoveryActionHitag:
+        return "Hitag";
+    case SubGhzRecoveryActionFiatV2:
         return "Hitag";
     case SubGhzRecoveryActionSeedBf:
         return "Seed BF";
@@ -523,6 +526,14 @@ SubGhzRecoveryAction subghz_recovery_primary_action(FlipperFormat* flipper_forma
             flipper_format_rewind(flipper_format);
             if(!flipper_format_key_exist(flipper_format, "Hitag2 Key")) {
                 action = SubGhzRecoveryActionHitag;
+            }
+        } else if(furi_string_equal_str(proto, "Fiat V2")) {
+            /* Unlike Fiat V1 there is nothing left to compute here: fiat_v2.c already
+             * tried every known key x IV combo at decode time (no epoch to brute), so
+             * this only ever needs a result screen, not a recovery scene. */
+            flipper_format_rewind(flipper_format);
+            if(!flipper_format_key_exist(flipper_format, "Hitag2 Key")) {
+                action = SubGhzRecoveryActionFiatV2;
             }
         } else if(
             furi_string_equal_str(proto, "Hitag-2") ||
