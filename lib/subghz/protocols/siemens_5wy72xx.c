@@ -19,10 +19,12 @@
  *
  * Air format: Manchester (G.E. Thomas), Te=220us, reused via this
  * firmware's own lib/toolbox/manchester_decoder.c. Unlike most protocols in
- * this tree, there is no fixed-offset frame: a 0x6001 (16-bit) marker can
- * appear anywhere after an arbitrary lead-in, so this decoder keeps a
- * rolling 16-bit window over the decoded bitstream and only starts
- * collecting the 96-bit payload once that window matches.
+ * this tree, there is no fixed-offset frame: a 16-bit marker can appear
+ * anywhere after an arbitrary lead-in, so this decoder keeps a rolling
+ * 16-bit window over the decoded bitstream and only starts collecting the
+ * 96-bit payload once that window matches (see SIEMENS_SYNC_WORD: rtl_433/
+ * KAT document this as 0x6001, which never occurs in a real capture against
+ * this firmware's own Manchester decoder - see the constant's own comment).
  *
  * Frame (96 bits after the marker): a 32-bit ID (little-endian), an 8-bit
  * button-flag byte (0x01 Lock, 0x02 Unlock, 0x04 Trunk, 0x08 Panic, 0x10
@@ -40,7 +42,15 @@
 #define SIEMENS_TE_LONG 440u
 #define SIEMENS_TE_DELTA 90u
 #define SIEMENS_RESET_GAP 2000u
-#define SIEMENS_SYNC_WORD 0x6001u
+/*
+ * The 16-bit marker rtl_433/KAT document as 0x6001 does not occur anywhere in a real capture
+ * (checked against lib/subghz/protocols/mitsubishi_v1.c-style JS simulation of this decoder's
+ * exact bit extraction, run on a real FCA Siemens 5WY72xx unlock capture): no match even with
+ * bit tolerance, while the 96 bits right after 0x3FFD pass the XOR checksum below on every one
+ * of that capture's repeated frames (practically impossible by chance). The constant was simply
+ * mistranscribed when this decoder was ported.
+ */
+#define SIEMENS_SYNC_WORD 0x3FFDu
 #define SIEMENS_PAYLOAD_BYTES 12u
 #define SIEMENS_PAYLOAD_BITS (SIEMENS_PAYLOAD_BYTES * 8u)
 
