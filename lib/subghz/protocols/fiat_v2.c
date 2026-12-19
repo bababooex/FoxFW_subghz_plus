@@ -30,7 +30,6 @@
 #define FIAT_V2_BUTTON_UNLOCK     0x3U
 #define FIAT_V2_BUTTON_TRUNK      0x1U
 #define FIAT_V2_CNT_SHIFT         3U
-#define FIAT_V2_FCA_TYPE_NIBBLE   0xD0U
 #define FIAT_V2_RAW_FIELD         "Raw"
 #define FIAT_V2_HOP_FIELD         "Hop"
 #define FIAT_V2_BTN_FIELD         "Btn"
@@ -163,8 +162,22 @@ static uint32_t fiat_v2_uid(const uint8_t raw[FIAT_V2_WIRE_BYTES]) {
            ((uint32_t)raw[4] << 8U) | raw[5];
 }
 
+/*
+ * Real FCA fobs (Chrysler Pacifica, Jeep Renegade/Wrangler, Alfa Romeo Giulia/Stelvio - verified
+ * against real captures of each) do NOT carry FIAT_V2_FCA_TYPE_NIBBLE in raw[6]: their top nibble
+ * (inverted) is 0xA, 0x8, 0x4 or 0x0 depending on the fob, never 0xD. What is constant is the
+ * 16-bit flag word at raw[6..8] (inverted): its low 5 bits read 0b00100 and exactly one of its
+ * bits 5..11 is set (the pressed button). The literal 0xD0 nibble check only ever matched a
+ * synthetic test frame, never a real one - every real FCA-layout fob was silently read through
+ * the wrong (non-FCA) hop/counter byte offsets below.
+ */
 static bool fiat_v2_is_fca(const uint8_t raw[FIAT_V2_WIRE_BYTES]) {
-    return (raw[6] & 0xF0U) == FIAT_V2_FCA_TYPE_NIBBLE;
+    const uint16_t flags = (uint16_t)(~(((uint16_t)raw[6] << 8U) | raw[7]));
+    if((flags & 0x1FU) != 0x04U) {
+        return false;
+    }
+    const uint16_t buttons = (uint16_t)((flags >> 5U) & 0x7FU);
+    return buttons != 0U && (buttons & (buttons - 1U)) == 0U;
 }
 static uint32_t fiat_v2_hop(const uint8_t raw[FIAT_V2_WIRE_BYTES]) {
     if(fiat_v2_is_fca(raw)) {

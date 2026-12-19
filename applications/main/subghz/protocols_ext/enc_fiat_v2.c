@@ -34,7 +34,6 @@
 #define FIAT_V2_BUTTON_UNLOCK     0x3U
 #define FIAT_V2_BUTTON_TRUNK      0x1U
 #define FIAT_V2_CNT_SHIFT         3U
-#define FIAT_V2_FCA_TYPE_NIBBLE   0xD0U
 #define FIAT_V2_RAW_FIELD         "Raw"
 #define FIAT_V2_HITAG2_KEY_FIELD   "Hitag2 Key"
 #define FIAT_V2_HITAG2_IV_FIELD    "Hitag2 IV"
@@ -140,8 +139,15 @@ static uint32_t fiat_v2_uid(const uint8_t raw[FIAT_V2_WIRE_BYTES]) {
            ((uint32_t)raw[4] << 8U) | raw[5];
 }
 
+/* See lib/subghz/protocols/fiat_v2.c's own copy of this function for why: real FCA fobs
+ * don't carry a 0xD0 type nibble, only this flag-word shape. */
 static bool fiat_v2_is_fca(const uint8_t raw[FIAT_V2_WIRE_BYTES]) {
-    return (raw[6] & 0xF0U) == FIAT_V2_FCA_TYPE_NIBBLE;
+    const uint16_t flags = (uint16_t)(~(((uint16_t)raw[6] << 8U) | raw[7]));
+    if((flags & 0x1FU) != 0x04U) {
+        return false;
+    }
+    const uint16_t buttons = (uint16_t)((flags >> 5U) & 0x7FU);
+    return buttons != 0U && (buttons & (buttons - 1U)) == 0U;
 }
 
 static uint32_t fiat_v2_hop(const uint8_t raw[FIAT_V2_WIRE_BYTES]) {
