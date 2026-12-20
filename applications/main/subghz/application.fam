@@ -1197,6 +1197,15 @@ App(
 )
 
 App(
+    appid="decode_jlr_v2",
+    apptype=FlipperAppType.PLUGIN,
+    targets=["f7"],
+    entry_point="decode_jlr_v2_ep",
+    requires=["subghz"],
+    sources=["protocols_ext/decode_jlr_v2.c"],
+)
+
+App(
     appid="decode_rojaflex",
     apptype=FlipperAppType.PLUGIN,
     targets=["f7"],

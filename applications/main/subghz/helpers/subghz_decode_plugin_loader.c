@@ -191,6 +191,11 @@ static const SubGhzDecodeMap subghz_decode_map[] = {
     {.name = "VAG V1 (VW-1 Legacy)", .fal = "decode_vag_v1"},
     /* 2026-12-12: Opel-Mokka ported from Fox firmware */
     {.name = "Opel-Mokka", .fal = "decode_opel_mokka"},
+    /* 2026-12-20: JLR V2, Holtek_HT6P20B, PPA were never wired into the decode map (JLR V2
+       also had no decode_<x>.fal at all; HT6P20B/PPA's .fal already existed, unused) */
+    {.name = "JLR V2", .fal = "decode_jlr_v2"},
+    {.name = "Holtek_HT6P20B", .fal = "decode_holtek_ht6p20b"},
+    {.name = "PPA", .fal = "decode_ppa"},
     /* 2026-12-12: RojaFlex ported from Fox firmware */
     {.name = "RojaFlex", .fal = "decode_rojaflex"},
     /* 2026-12-12: STI-3353 ported from Fox firmware */

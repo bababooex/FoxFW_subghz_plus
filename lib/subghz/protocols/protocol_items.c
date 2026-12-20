@@ -83,6 +83,7 @@ const SubGhzProtocol* const subghz_protocol_registry_items[] = {
     &subghz_protocol_cardin_s466,
     &subghz_protocol_rojaflex,
     &subghz_protocol_sti3353,
+    &subghz_protocol_opel_mokka,
     &subghz_protocol_telecrane,
     &subghz_protocol_belkorn,
     //cars
