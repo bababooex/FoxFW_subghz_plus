@@ -50,8 +50,8 @@ static void subghz_txrx_radio_device_power_off(SubGhzTxRx* instance) {
     if(furi_hal_power_is_otg_enabled()) furi_hal_power_disable_otg();
 }
 
-#define SUBGHZ_DUAL_GATE_OPEN_DB   4
-#define SUBGHZ_DUAL_GATE_CLOSE_DB  2
+#define SUBGHZ_DUAL_GATE_OPEN_DB   8
+#define SUBGHZ_DUAL_GATE_CLOSE_DB  4
 #define SUBGHZ_DUAL_GATE_POLL_SHUT 5
 #define SUBGHZ_DUAL_GATE_POLL_OPEN 50
 

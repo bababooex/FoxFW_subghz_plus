@@ -91,9 +91,8 @@ void subghz_protocol_decoder_holtek_th12x_feed(void* context, bool level, uint32
 
     switch(instance->decoder.parser_step) {
     case Holtek_HT12XDecoderStepReset:
-        if((!level) && (DURATION_DIFF(duration, subghz_protocol_holtek_th12x_const.te_short * 28) <
-                        subghz_protocol_holtek_th12x_const.te_delta * 20)) {
-
+        if((!level) && (duration >= ((uint32_t)subghz_protocol_holtek_th12x_const.te_short * 10 +
+                                     subghz_protocol_holtek_th12x_const.te_delta))) {
             instance->decoder.parser_step = Holtek_HT12XDecoderStepFoundStartBit;
         }
         break;

@@ -86,9 +86,8 @@ void subghz_protocol_decoder_doitrand_feed(void* context, bool level, uint32_t d
 
     switch(instance->decoder.parser_step) {
     case DoitrandDecoderStepReset:
-        if((!level) && (DURATION_DIFF(duration, subghz_protocol_doitrand_const.te_short * 62) <
-                        subghz_protocol_doitrand_const.te_delta * 30)) {
-
+        if((!level) && (duration >= ((uint32_t)subghz_protocol_doitrand_const.te_short * 10 +
+                                     subghz_protocol_doitrand_const.te_delta))) {
             instance->decoder.parser_step = DoitrandDecoderStepFoundStartBit;
         }
         break;

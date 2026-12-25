@@ -81,8 +81,7 @@ void subghz_protocol_decoder_dooya_feed(void* context, bool level, uint32_t dura
 
     switch(instance->decoder.parser_step) {
     case DooyaDecoderStepReset:
-        if((!level) && (DURATION_DIFF(duration, subghz_protocol_dooya_const.te_long * 12) <
-                        subghz_protocol_dooya_const.te_delta * 20)) {
+        if((!level) && (duration >= (subghz_protocol_dooya_const.te_long * 4))) {
             instance->decoder.parser_step = DooyaDecoderStepFoundStartBit;
         }
         break;

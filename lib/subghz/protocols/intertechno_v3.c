@@ -88,9 +88,7 @@ void subghz_protocol_decoder_intertechno_v3_feed(void* context, bool level, uint
     SubGhzProtocolDecoderIntertechno_V3* instance = context;
     switch(instance->decoder.parser_step) {
     case IntertechnoV3DecoderStepReset:
-        if((!level) &&
-           (DURATION_DIFF(duration, subghz_protocol_intertechno_v3_const.te_short * 37) <
-            subghz_protocol_intertechno_v3_const.te_delta * 15)) {
+        if((!level) && (duration >= (subghz_protocol_intertechno_v3_const.te_short * 11))) {
             instance->decoder.parser_step = IntertechnoV3DecoderStepStartSync;
         }
         break;
